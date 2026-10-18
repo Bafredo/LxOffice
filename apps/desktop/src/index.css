@@ -1,0 +1,131 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom slender scrollbars like MS Office */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cdcdcd;
+  border-radius: 6px;
+  border: 3px solid #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a6a6a6;
+}
+
+/* ProseMirror / TipTap Document Editor Styles */
+.tiptap {
+  outline: none;
+  min-height: 100%;
+}
+
+.tiptap p {
+  margin-bottom: 0.5rem;
+  line-height: 1.15;
+}
+
+.tiptap h1 {
+  font-size: 20pt;
+  font-weight: 600;
+  color: #1f4d78;
+  margin-top: 1rem;
+  margin-bottom: 0.4rem;
+  line-height: 1.2;
+}
+
+.tiptap h2 {
+  font-size: 15pt;
+  font-weight: 600;
+  color: #2e74b5;
+  margin-top: 0.8rem;
+  margin-bottom: 0.3rem;
+  line-height: 1.2;
+}
+
+.tiptap h3 {
+  font-size: 13pt;
+  font-weight: 600;
+  color: #1f4d78;
+  margin-top: 0.6rem;
+  margin-bottom: 0.2rem;
+  line-height: 1.2;
+}
+
+.tiptap ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.tiptap ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.tiptap table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1rem 0;
+  overflow: hidden;
+}
+
+.tiptap td,
+.tiptap th {
+  min-width: 1em;
+  border: 1px solid #bfbfbf;
+  padding: 6px 8px;
+  vertical-align: top;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.tiptap th {
+  font-weight: bold;
+  text-align: left;
+  background-color: #f2f2f2;
+}
+
+.tiptap .selectedCell:after {
+  z-index: 2;
+  position: absolute;
+  content: "";
+  left: 0; right: 0; top: 0; bottom: 0;
+  background: rgba(200, 220, 255, 0.4);
+  pointer-events: none;
+}
+
+.tiptap blockquote {
+  border-left: 3px solid #185abd;
+  padding-left: 1rem;
+  color: #555;
+  font-style: italic;
+  margin: 0.75rem 0;
+}
+
+/* Page shadow and rendering */
+.word-page {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 0 2px rgba(0, 0, 0, 0.08);
+}
