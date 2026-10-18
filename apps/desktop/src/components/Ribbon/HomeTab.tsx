@@ -32,6 +32,8 @@ import { AnchoredPopover } from '../Overlay/Overlay';
 import { CommandInfoDialog } from '../Overlay/CommandInfoDialog';
 import { CommandId } from '../../commands/registry';
 import { HomeCommandId, homeCommandById, homeUnavailableReason } from '../../commands/homeCatalog';
+import { copyEditorSelection, pasteEditor } from '../../commands/clipboard';
+import { ClipboardPane } from './ClipboardPane';
 
 const paletteColors = ['#000000', '#404040', '#737373', '#a6a6a6', '#ffffff', '#c00000', '#e46c0a', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
 
@@ -47,10 +49,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const [textColor, setTextColor] = useState('#000000');
   const [colorMenu, setColorMenu] = useState<'text' | 'highlight' | null>(null);
   const [stylesMenuOpen, setStylesMenuOpen] = useState(false);
+  const [pasteMenuOpen, setPasteMenuOpen] = useState(false);
+  const [clipboardPaneOpen, setClipboardPaneOpen] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<{ id: HomeCommandId; action?: () => unknown; trigger: HTMLElement | null; error?: string } | null>(null);
   const textColorTrigger = useRef<HTMLButtonElement>(null);
   const highlightTrigger = useRef<HTMLButtonElement>(null);
   const stylesTrigger = useRef<HTMLButtonElement>(null);
+  const pasteTrigger = useRef<HTMLButtonElement>(null);
 
   const inspect = (id: HomeCommandId, action?: () => unknown, trigger: HTMLElement | null = null) => {
     setPendingCommand({ id, action, trigger });
@@ -106,52 +111,27 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
     editor.chain().focus().setFontSize(`${size}pt`).run();
   };
 
-  const copySelection = async (cut = false) => {
-    const { from, to, empty } = editor.state.selection;
-    if (empty) return;
-    const selectedText = editor.state.doc.textBetween(from, to, '\n');
-    try {
-      await navigator.clipboard.writeText(selectedText);
-      if (cut) editor.chain().focus().deleteSelection().run();
-    } catch {
-      editor.commands.focus();
-      document.execCommand(cut ? 'cut' : 'copy');
-    }
-  };
-
-  const pasteText = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      editor.chain().focus().insertContent(text).run();
-    } catch {
-      editor.commands.focus();
-      document.execCommand('paste');
-    }
-  };
-
   return <>
     <div className="ribbon-panel ribbon-home-panel flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
       {/* 1. CLIPBOARD GROUP */}
       <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
         <div className="flex items-center space-x-1 flex-1">
           {/* Big Paste Button */}
-          <button
-            onClick={showInfo('paste', pasteText)}
-            title="Paste (Ctrl+V)"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] active:bg-[#e1dfdd] rounded transition-colors group h-[64px] w-[50px]"
-          >
-            <div className="p-1 bg-amber-50 rounded border border-amber-200 group-hover:border-amber-300">
-              <Clipboard className="w-5 h-5 text-amber-700" />
-            </div>
-            <span className="text-[10px] mt-1 flex items-center">
-              Paste <ChevronDown className="w-2.5 h-2.5 ml-0.5" />
-            </span>
-          </button>
+          <div className="flex h-[64px] flex-col items-center justify-center rounded hover:bg-[#edebe9]">
+            <button onClick={showInfo('paste', () => pasteEditor(editor))} title="Paste (Ctrl+V)" className="flex flex-col items-center justify-center px-1.5 pt-1 group">
+              <div className="p-1 bg-amber-50 rounded border border-amber-200 group-hover:border-amber-300"><Clipboard className="w-5 h-5 text-amber-700" /></div>
+              <span className="text-[10px] mt-0.5">Paste</span>
+            </button>
+            <button ref={pasteTrigger} onClick={() => setPasteMenuOpen(!pasteMenuOpen)} title="Paste options" aria-label="Paste options" className="rounded hover:bg-[#e1dfdd]"><ChevronDown className="w-3 h-3" /></button>
+            <AnchoredPopover anchor={pasteTrigger.current} open={pasteMenuOpen} onClose={() => setPasteMenuOpen(false)} className="w-48 p-1">
+              {([['keep-source', 'Keep Source Formatting'], ['merge-formatting', 'Merge Formatting'], ['text-only', 'Keep Text Only']] as const).map(([policy, label]) => <button key={policy} onClick={() => { setPasteMenuOpen(false); inspect('paste', () => pasteEditor(editor, policy), pasteTrigger.current); }} className="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">{label}</button>)}
+            </AnchoredPopover>
+          </div>
 
           {/* Small Stacked Buttons */}
           <div className="flex flex-col space-y-0.5">
             <button
-              onClick={showInfo('cut', () => copySelection(true))}
+              onClick={showInfo('cut', () => copyEditorSelection(editor, true))}
               title="Cut (Ctrl+X)"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >
@@ -159,7 +139,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
               <span>Cut</span>
             </button>
             <button
-              onClick={showInfo('copy', () => copySelection())}
+              onClick={showInfo('copy', () => copyEditorSelection(editor))}
               title="Copy (Ctrl+C)"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >
@@ -178,7 +158,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
         </div>
         <div className="w-full flex items-center justify-between text-[10px] text-[#707070] pt-0.5">
           <span className="mx-auto">Clipboard</span>
-          <button onClick={showInfo('clipboard-pane')} aria-label="Open Clipboard pane"><CornerDownRight className="w-2.5 h-2.5 hover:text-black" /></button>
+          <button onClick={showInfo('clipboard-pane', () => setClipboardPaneOpen(true))} aria-label="Open Clipboard pane"><CornerDownRight className="w-2.5 h-2.5 hover:text-black" /></button>
         </div>
       </div>
 
@@ -588,5 +568,6 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
         }
       }}
     />}
+    <ClipboardPane open={clipboardPaneOpen} onClose={() => setClipboardPaneOpen(false)} onPaste={(entry) => inspect('paste', () => pasteEditor(editor, 'keep-source', entry))} />
   </>;
 };
