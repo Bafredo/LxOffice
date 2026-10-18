@@ -2,5 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  lxoffice_lib::run();
+    #[cfg(target_os = "linux")]
+    {
+        // Workaround for WebKitGTK DMA-BUF renderer bug on Linux Wayland/Mutter that crashes GNOME Shell (SIGSEGV)
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+
+    lxoffice_lib::run();
 }

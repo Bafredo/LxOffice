@@ -7,7 +7,7 @@
     "dev": "pnpm --filter desktop dev",
     "build": "pnpm --filter desktop build",
     "test": "node --test tests/*.test.mjs",
-    "tauri:dev": "pnpm --filter desktop tauri dev",
+    "tauri:dev": "WEBKIT_DISABLE_DMABUF_RENDERER=1 pnpm --filter desktop tauri dev",
     "tauri:build": "pnpm --filter desktop tauri build"
   }
 }
