@@ -84,7 +84,11 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
     action?: () => unknown,
     trigger: HTMLElement | null = null
   ) => {
-    setPendingCommand({ id, action, trigger });
+    if (action) {
+      void action();
+    } else {
+      setPendingCommand({ id, action, trigger });
+    }
   };
 
   const showInfo = (

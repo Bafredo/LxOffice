@@ -105,7 +105,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const [pendingCommand, setPendingCommand] = useState<{ id: HomeCommandId; action?: (repeat?: boolean) => unknown; trigger: HTMLElement | null; error?: string } | null>(null);
 
   const inspect = (id: HomeCommandId, action?: (repeat?: boolean) => unknown, trigger: HTMLElement | null = null) => {
-    setPendingCommand({ id, action, trigger });
+    if (action) {
+      void action();
+    } else {
+      setPendingCommand({ id, action, trigger });
+    }
   };
 
   const showInfo = (id: HomeCommandId, action?: (repeat?: boolean) => unknown) => (event: React.MouseEvent<HTMLElement>) => {
@@ -735,7 +739,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
                       key={val}
                       onClick={() => {
                         setLineSpacingMenuOpen(false);
-                        inspect('line-spacing', () => {}, lineSpacingTrigger.current);
+                        inspect('line-spacing', undefined, lineSpacingTrigger.current);
                       }}
                       className="block w-full text-left px-2 py-1 text-xs hover:bg-[#eaf2fc] rounded"
                     >
@@ -766,7 +770,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
                         style={{ backgroundColor: c }}
                         onClick={() => {
                           setShadingMenuOpen(false);
-                          inspect('shading', () => {}, shadingTrigger.current);
+                          inspect('shading', undefined, shadingTrigger.current);
                         }}
                         className="w-6 h-6 border rounded-sm"
                       />
@@ -791,7 +795,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
                       key={b}
                       onClick={() => {
                         setBordersMenuOpen(false);
-                        inspect('borders', () => {}, bordersTrigger.current);
+                        inspect('borders', undefined, bordersTrigger.current);
                       }}
                       className="block w-full text-left px-2 py-1 text-xs hover:bg-[#eaf2fc] rounded"
                     >
@@ -961,7 +965,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
                 <button
                   onClick={() => {
                     setSelectMenuOpen(false);
-                    inspect('select-objects', () => {}, selectTrigger.current);
+                    inspect('select-objects', undefined, selectTrigger.current);
                   }}
                   className="block w-full text-left px-2 py-1.5 text-xs hover:bg-[#eaf2fc] rounded"
                 >
@@ -970,7 +974,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
                 <button
                   onClick={() => {
                     setSelectMenuOpen(false);
-                    inspect('selection-pane', () => {}, selectTrigger.current);
+                    inspect('selection-pane', undefined, selectTrigger.current);
                   }}
                   className="block w-full text-left px-2 py-1.5 text-xs hover:bg-[#eaf2fc] rounded"
                 >
