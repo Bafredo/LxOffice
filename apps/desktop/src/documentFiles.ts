@@ -1,5 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { defaultPageSetup, fileNameFromPath, NativeDocument, parseDocument, serializeDocument, titleFromPath } from './documentFormat';
+export { isTauri };
+import { defaultPageSetup, fileNameFromPath, parseDocument, serializeDocument, titleFromPath, type NativeDocument } from './documentFormat';
 import { invokeExportDocx, invokeImportDocx } from './commands/engineBridge';
 
 export interface OpenedDocument {
@@ -79,6 +80,26 @@ export const openDocumentFile = async (): Promise<OpenedDocument | null> => {
   }
 
   return { document: parseDocument(await file.text(), file.name) };
+};
+
+export const openDocumentFromPath = async (path: string): Promise<OpenedDocument | null> => {
+  if (isTauri()) {
+    const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
+    if (path.toLowerCase().endsWith('.docx')) {
+      const bytes = await readFile(path);
+      const htmlContent = await invokeImportDocx(bytes);
+      const doc: NativeDocument = {
+        version: 1,
+        title: titleFromPath(path),
+        content: htmlContent,
+        pageSetup: extractPageSetupFromHtml(htmlContent),
+        savedAt: new Date().toISOString(),
+      };
+      return { path, document: doc };
+    }
+    return { path, document: parseDocument(await readTextFile(path), fileNameFromPath(path)) };
+  }
+  return null;
 };
 
 export const saveDocumentFile = async (

@@ -110,6 +110,14 @@ export const ShapeExtension = Node.create({
           'data-stroke-width': attributes.strokeWidth,
         }),
       },
+      wrap: {
+        default: 'square',
+        parseHTML: (element: HTMLElement) =>
+          element.getAttribute('data-wrap') || 'square',
+        renderHTML: (attributes: { wrap?: string }) => ({
+          'data-wrap': attributes.wrap || 'square',
+        }),
+      },
     };
   },
 
@@ -130,6 +138,7 @@ export const ShapeExtension = Node.create({
           fill: element.getAttribute('data-fill') || '#eaf2fc',
           stroke: element.getAttribute('data-stroke') || '#185abd',
           strokeWidth: Number(element.getAttribute('data-stroke-width')) || 2,
+          wrap: element.getAttribute('data-wrap') || 'square',
         }),
       },
     ];
@@ -144,13 +153,21 @@ export const ShapeExtension = Node.create({
       stroke: node.attrs.stroke || '#185abd',
       strokeWidth: Number(node.attrs.strokeWidth) || 2,
     };
+    const wrap = (node.attrs.wrap as string) || 'square';
+    let wrapStyle = 'float: left; margin: 4px 16px 8px 0; display: block;';
+    if (wrap === 'right') {
+      wrapStyle = 'float: right; margin: 4px 0 8px 16px; display: block;';
+    } else if (wrap === 'inline') {
+      wrapStyle = 'display: inline-block; vertical-align: middle; margin: 4px;';
+    }
 
     return [
       'span',
       mergeAttributes(HTMLAttributes, {
         'data-type': 'shape',
-        class: 'word-shape-inline inline-block relative align-middle my-1 mx-1',
-        style: `width: ${attrs.width}px; height: ${attrs.height}px; display: inline-block; vertical-align: middle;`,
+        'data-wrap': wrap,
+        class: `word-shape-inline relative align-middle select-none wrap-${wrap}`,
+        style: `width: ${attrs.width}px; height: ${attrs.height}px; ${wrapStyle}`,
       }),
       [
         'svg',
@@ -168,12 +185,26 @@ export const ShapeExtension = Node.create({
 
   addNodeView() {
     return ({ node, HTMLAttributes, getPos, editor }) => {
+      const wrap = (node.attrs.wrap as string) || 'square';
       const dom = document.createElement('span');
-      dom.className = 'word-shape-inline inline-block relative align-middle my-1 mx-1 select-none cursor-move group';
+      dom.className = `word-shape-inline relative select-none cursor-move group wrap-${wrap}`;
       dom.setAttribute('data-type', 'shape');
+      dom.setAttribute('data-wrap', wrap);
       dom.setAttribute('contenteditable', 'false');
-      dom.style.display = 'inline-block';
-      dom.style.verticalAlign = 'middle';
+
+      if (wrap === 'right') {
+        dom.style.float = 'right';
+        dom.style.margin = '4px 0 8px 16px';
+        dom.style.display = 'block';
+      } else if (wrap === 'inline') {
+        dom.style.display = 'inline-block';
+        dom.style.verticalAlign = 'middle';
+        dom.style.margin = '4px';
+      } else {
+        dom.style.float = 'left';
+        dom.style.margin = '4px 16px 8px 0';
+        dom.style.display = 'block';
+      }
 
       const currentAttrs: ShapeAttributes = {
         shapeType: (node.attrs.shapeType as ShapeType) || 'rectangle',
@@ -288,6 +319,24 @@ export const ShapeExtension = Node.create({
           currentAttrs.stroke = updatedNode.attrs.stroke || '#185abd';
           currentAttrs.strokeWidth = Number(updatedNode.attrs.strokeWidth) || 2;
           currentAttrs.shapeType = (updatedNode.attrs.shapeType as ShapeType) || 'rectangle';
+
+          const updatedWrap = (updatedNode.attrs.wrap as string) || 'square';
+          dom.setAttribute('data-wrap', updatedWrap);
+          dom.className = `word-shape-inline relative select-none cursor-move group wrap-${updatedWrap}`;
+          if (updatedWrap === 'right') {
+            dom.style.float = 'right';
+            dom.style.margin = '4px 0 8px 16px';
+            dom.style.display = 'block';
+          } else if (updatedWrap === 'inline') {
+            dom.style.float = '';
+            dom.style.display = 'inline-block';
+            dom.style.verticalAlign = 'middle';
+            dom.style.margin = '4px';
+          } else {
+            dom.style.float = 'left';
+            dom.style.margin = '4px 16px 8px 0';
+            dom.style.display = 'block';
+          }
 
           dom.style.width = `${currentAttrs.width}px`;
           dom.style.height = `${currentAttrs.height}px`;

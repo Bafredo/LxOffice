@@ -32,13 +32,15 @@ import { BackstageView, AppSettings, defaultAppSettings } from './components/Bac
 import { PageSetup, ViewMode, DocumentMetadata, RibbonTab } from './types';
 import { CommandBrowser } from './components/Ribbon/SpecCommands';
 import { SpecCommand } from './specCatalog';
-import { openDocumentFile, saveDocumentFile } from './documentFiles';
+import { openDocumentFile, saveDocumentFile, openDocumentFromPath } from './documentFiles';
 import { defaultPageSetup, titleFromPath } from './documentFormat';
 import { commandIdForSpec, executeCommand, CommandId } from './commands/registry';
 import { DocumentTemplate, templates } from './templates';
 import { pageDimensions } from './pageGeometry';
 import { documentStatistics } from './documentStats';
 import { invokeDocumentStats, invokePaginateDocument } from './commands/engineBridge';
+import { addRecentDocument, RecentDocumentItem } from './recentDocuments';
+import { CloudDocument } from './account';
 
 const INITIAL_CONTENT = '<p></p>';
 
@@ -320,7 +322,13 @@ export const App: React.FC = () => {
       if (!path) return false;
       const saved = editor.getHTML() === content;
       dirtyRef.current = !saved;
-      setMetadata((prev) => ({ ...prev, title: titleFromPath(path), filePath: isTauri() ? path : undefined, saved }));
+      const docTitle = titleFromPath(path);
+      setMetadata((prev) => ({ ...prev, title: docTitle, filePath: isTauri() ? path : undefined, saved }));
+      addRecentDocument({
+        title: docTitle,
+        filePath: isTauri() ? path : undefined,
+        previewSnippet: editor.getText().substring(0, 100),
+      });
       return true;
     } catch (error) {
       alert(`Could not save the document: ${error instanceof Error ? error.message : String(error)}`);
@@ -360,9 +368,69 @@ export const App: React.FC = () => {
         lastModified: new Date(opened.document.savedAt),
         filePath: opened.path,
       });
+      addRecentDocument({
+        title: opened.document.title,
+        filePath: opened.path,
+        previewSnippet: editor.getText().substring(0, 100),
+      });
       setIsBackstageOpen(false);
     } catch (error) {
       alert(`Could not open the document: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const handleOpenRecentDocument = async (doc: RecentDocumentItem | CloudDocument) => {
+    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open this document?'))) return;
+    try {
+      if ('content' in doc && doc.content) {
+        editor.commands.setContent(doc.content);
+        dirtyRef.current = false;
+        setPageSetup(defaultPageSetup());
+        setMetadata({
+          title: doc.title,
+          saved: true,
+          pageCount: 1,
+          ...documentStatistics(editor),
+          lastModified: new Date(),
+          filePath: undefined,
+        });
+        addRecentDocument({
+          title: doc.title,
+          previewSnippet: editor.getText().substring(0, 100),
+          cloud: true,
+          cloudProvider: 'provider' in doc ? doc.provider : (doc.cloudProvider || undefined),
+        });
+        setIsBackstageOpen(false);
+        return;
+      }
+
+      if ('filePath' in doc && doc.filePath) {
+        const opened = await openDocumentFromPath(doc.filePath);
+        if (opened) {
+          editor.commands.setContent(opened.document.content);
+          dirtyRef.current = false;
+          setPageSetup(opened.document.pageSetup);
+          setMetadata({
+            title: opened.document.title,
+            saved: true,
+            pageCount: 1,
+            ...documentStatistics(editor),
+            lastModified: new Date(opened.document.savedAt),
+            filePath: opened.path,
+          });
+          addRecentDocument({
+            title: opened.document.title,
+            filePath: opened.path,
+            previewSnippet: editor.getText().substring(0, 100),
+          });
+          setIsBackstageOpen(false);
+          return;
+        }
+      }
+
+      handleOpenDocument();
+    } catch (error) {
+      alert(`Could not open document: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
@@ -484,15 +552,23 @@ export const App: React.FC = () => {
         isOpen={isBackstageOpen}
         onClose={() => setIsBackstageOpen(false)}
         metadata={metadata}
+        pageSetup={pageSetup}
+        onUpdatePageSetup={(updates) => {
+          dirtyRef.current = true;
+          setPageSetup((prev) => ({ ...prev, ...updates }));
+          setMetadata((prev) => ({ ...prev, saved: false }));
+        }}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
         onNewDocument={handleNewDocument}
         onOpenDocument={handleOpenDocument}
+        onOpenRecentDocument={handleOpenRecentDocument}
         onSaveDocument={() => { void handleSave(); }}
         onSaveAsDocument={handleSaveAs}
         onPrintDocument={handlePrint}
         onExportPdf={handleExportPdf}
         onBrowseFileCommands={() => { setCommandTab('file'); setCommandSelection(null); setCommandBrowserOpen(true); }}
+        documentContent={editor?.getHTML() || ''}
       />
       <CommandBrowser open={commandBrowserOpen} onClose={() => setCommandBrowserOpen(false)} activeTab={commandTab} selectedCommand={commandSelection} onExecute={runCommand} />
     </div>

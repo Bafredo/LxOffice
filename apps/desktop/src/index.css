@@ -128,6 +128,21 @@
 .tiptap img {
   max-width: 100%;
   height: auto;
+  float: left;
+  margin: 4px 16px 8px 0;
+  border-radius: 2px;
+}
+
+.tiptap img.wrap-right {
+  float: right;
+  margin: 4px 0 8px 16px;
+}
+
+.tiptap img.wrap-inline {
+  float: none;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 4px;
 }
 
 /* Page shadow and rendering */
@@ -199,14 +214,34 @@ html[data-drawing-shape] .tiptap * {
   box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.03);
 }
 
-/* Shape Node & Resize Handles */
+/* Shape Node & Resize Handles with Square / Flow Text Wrapping */
 .word-shape-block,
 .word-shape-inline {
-  display: inline-block;
-  vertical-align: middle;
-  margin: 4px 4px;
+  float: left;
+  margin: 4px 16px 8px 0;
   position: relative;
   user-select: none;
+  display: block;
+}
+
+.word-shape-inline.wrap-right {
+  float: right;
+  margin: 4px 0 8px 16px;
+}
+
+.word-shape-inline.wrap-inline {
+  float: none;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 4px;
+}
+
+.tiptap p {
+  min-height: 1.4em;
+}
+
+.tiptap h1, .tiptap h2, .tiptap h3, .tiptap h4, .tiptap h5, .tiptap h6, .tiptap p.clear-both {
+  clear: both;
 }
 
 .word-shape-block.is-selected,
