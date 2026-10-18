@@ -34,6 +34,7 @@ import { commandIdForSpec, executeCommand, CommandId } from './commands/registry
 import { DocumentTemplate, templates } from './templates';
 import { pageDimensions } from './pageGeometry';
 import { documentStatistics } from './documentStats';
+import { invokeDocumentStats, invokePaginateDocument } from './commands/engineBridge';
 
 const INITIAL_CONTENT = '<p></p>';
 
@@ -48,6 +49,7 @@ export const App: React.FC = () => {
   const saveInProgress = useRef(false);
   const dirtyRef = useRef(false);
   const documentCounter = useRef(1);
+  const statsDebounceRef = useRef<number | null>(null);
 
   const [metadata, setMetadata] = useState<DocumentMetadata>({
     title: 'Document1',
@@ -102,26 +104,67 @@ export const App: React.FC = () => {
     content: INITIAL_CONTENT,
     onUpdate: ({ editor: ed }) => {
       dirtyRef.current = true;
+      // 1. Immediate local stats update for zero-latency typing
       setMetadata((prev) => ({
         ...prev,
         saved: false,
         ...documentStatistics(ed),
         lastModified: new Date(),
       }));
+
+      // 2. Debounced background Rust engine computation for layout pagination and exact counts
+      if (statsDebounceRef.current) clearTimeout(statsDebounceRef.current);
+      statsDebounceRef.current = window.setTimeout(async () => {
+        const content = ed.getHTML();
+        const [stats, pag] = await Promise.all([
+          invokeDocumentStats(content),
+          invokePaginateDocument(
+            content,
+            pageSetup.paperSize,
+            pageSetup.orientation,
+            pageSetup.margins.top * 0.75,
+            pageSetup.margins.bottom * 0.75,
+            pageSetup.margins.left * 0.75,
+            pageSetup.margins.right * 0.75
+          ),
+        ]);
+        setMetadata((prev) => ({
+          ...prev,
+          wordCount: stats.words,
+          characterCount: stats.characters,
+          characterCountNoSpaces: stats.characters_no_spaces,
+          paragraphCount: stats.paragraphs,
+          pageCount: pag.total_pages,
+        }));
+      }, 150);
     },
   });
 
   useEffect(() => { editor?.setEditable(viewMode !== 'read'); }, [editor, viewMode]);
 
-  // Calculate initial word count on mount
+  // Calculate initial word count and pagination on mount or template switch
   useEffect(() => {
     if (editor) {
       setMetadata((prev) => ({
         ...prev,
         ...documentStatistics(editor),
       }));
+      const content = editor.getHTML();
+      Promise.all([
+        invokeDocumentStats(content),
+        invokePaginateDocument(content, pageSetup.paperSize, pageSetup.orientation),
+      ]).then(([stats, pag]) => {
+        setMetadata((prev) => ({
+          ...prev,
+          wordCount: stats.words,
+          characterCount: stats.characters,
+          characterCountNoSpaces: stats.characters_no_spaces,
+          paragraphCount: stats.paragraphs,
+          pageCount: pag.total_pages,
+        }));
+      });
     }
-  }, [editor]);
+  }, [editor, pageSetup]);
 
   useEffect(() => { dirtyRef.current = !metadata.saved; }, [metadata.saved]);
 

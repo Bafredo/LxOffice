@@ -1,6 +1,7 @@
 pub mod engine;
 
 use engine::layout::paginator::{LayoutConfig, PaginationResult};
+use engine::proofing::spellcheck::SpellcheckIssue;
 use engine::search::{ReplaceResult, SearchResult};
 use engine::stats::DocumentStats;
 
@@ -83,6 +84,11 @@ fn paginate_document(
     engine::layout::paginator::paginate(&content, &config)
 }
 
+#[tauri::command]
+fn check_document_spelling(text: String) -> Vec<SpellcheckIssue> {
+    engine::proofing::spellcheck::check_spelling(&text)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -95,6 +101,7 @@ pub fn run() {
             export_docx,
             import_docx,
             paginate_document,
+            check_document_spelling,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

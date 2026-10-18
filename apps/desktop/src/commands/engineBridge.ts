@@ -212,3 +212,47 @@ export const invokePaginateDocument = async (
     pages: [{ page_number: 1, start_offset: 0, end_offset: content.length }],
   };
 };
+
+export interface SpellcheckIssue {
+  word: string;
+  start: number;
+  end: number;
+  suggestions: string[];
+}
+
+export const invokeCheckSpelling = async (text: string): Promise<SpellcheckIssue[]> => {
+  if (isTauri()) {
+    try {
+      return await invoke<SpellcheckIssue[]>('check_document_spelling', { text });
+    } catch (err) {
+      console.warn('Native spellcheck failed, fallback to local lookup:', err);
+    }
+  }
+
+  // TypeScript basic fallback
+  const commonErrors: Record<string, string[]> = {
+    teh: ['the'],
+    wrld: ['world'],
+    adress: ['address'],
+    seperate: ['separate'],
+    recieved: ['received'],
+  };
+
+  const issues: SpellcheckIssue[] = [];
+  const words = text.split(/\b/);
+  let offset = 0;
+  for (const w of words) {
+    const lower = w.toLowerCase();
+    if (commonErrors[lower]) {
+      issues.push({
+        word: w,
+        start: offset,
+        end: offset + w.length,
+        suggestions: commonErrors[lower],
+      });
+    }
+    offset += w.length;
+  }
+
+  return issues;
+};
