@@ -194,11 +194,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
 
   const insertShape = (shapeName: ShapeType) => {
     if (!editor) return;
-    if (onStartDrawShape) {
-      onStartDrawShape(shapeName);
-    } else {
-      editor.chain().focus().insertShape({ shapeType: shapeName, width: 160, height: 90 }).run();
-    }
+    editor.chain().focus().insertShape({ shapeType: shapeName, width: 160, height: 90 }).run();
   };
 
   const insertLink = (text: string, href: string) => {
@@ -410,7 +406,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('rectangle'), shapesTrigger.current);
+                      insertShape('rectangle');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -420,7 +416,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('rounded-rectangle'), shapesTrigger.current);
+                      insertShape('rounded-rectangle');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -430,7 +426,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('oval'), shapesTrigger.current);
+                      insertShape('oval');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -440,7 +436,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('triangle'), shapesTrigger.current);
+                      insertShape('triangle');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -450,7 +446,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('arrow'), shapesTrigger.current);
+                      insertShape('arrow');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -460,7 +456,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('star'), shapesTrigger.current);
+                      insertShape('star');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -470,7 +466,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('diamond'), shapesTrigger.current);
+                      insertShape('diamond');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
@@ -480,7 +476,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
-                      inspect('shapes', () => insertShape('line'), shapesTrigger.current);
+                      insertShape('line');
                     }}
                     className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
