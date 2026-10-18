@@ -1,5 +1,32 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
+const blobUrlCache = new Map<string, string>();
+export const getBlobUrlForDataUrl = (dataUrl: string): string => {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || typeof window === 'undefined' || !window.URL) {
+    return dataUrl;
+  }
+  if (blobUrlCache.has(dataUrl)) {
+    return blobUrlCache.get(dataUrl)!;
+  }
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return dataUrl;
+    const mime = parts[0].match(/:(.*?);/)?.[1] || 'image/png';
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    const blob = new Blob([u8arr], { type: mime });
+    const blobUrl = URL.createObjectURL(blob);
+    blobUrlCache.set(dataUrl, blobUrl);
+    return blobUrl;
+  } catch {
+    return dataUrl;
+  }
+};
+
 export interface ImageAttributes {
   src: string;
   alt?: string;
@@ -186,6 +213,7 @@ export const ResizableImageExtension = Node.create({
     const filter = computeImageFilterStyle(attrs);
     const border = attrs.borderWidth > 0 ? `${attrs.borderWidth}px ${attrs.borderStyle || 'solid'} ${attrs.borderColor || '#185abd'}` : 'none';
     const shadow = attrs.shadow ? '0 6px 14px rgba(0,0,0,0.2)' : 'none';
+    const effectiveSrc = getBlobUrlForDataUrl(attrs.src);
 
     return [
       'span',
@@ -198,7 +226,7 @@ export const ResizableImageExtension = Node.create({
       [
         'img',
         {
-          src: attrs.src,
+          src: effectiveSrc,
           alt: attrs.alt || '',
           title: attrs.title || '',
           style: `width: 100%; height: 100%; object-fit: cover; display: block; filter: ${filter}; border: ${border}; border-radius: ${attrs.borderRadius}px; box-shadow: ${shadow};`,
@@ -238,7 +266,7 @@ export const ResizableImageExtension = Node.create({
       dom.style.height = `${currentAttrs.height}px`;
 
       const img = document.createElement('img');
-      img.src = currentAttrs.src || '';
+      img.src = getBlobUrlForDataUrl(currentAttrs.src || '');
       img.alt = currentAttrs.alt || '';
       img.title = currentAttrs.title || '';
       img.className = 'w-full h-full block object-cover pointer-events-none select-none';
@@ -258,6 +286,9 @@ export const ResizableImageExtension = Node.create({
       updateImgStyles();
       dom.appendChild(img);
 
+      let isInteracting = false;
+      let rafId: number | null = null;
+
       // 8 Resize handles for image manipulation
       const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
       for (const h of handles) {
@@ -270,11 +301,17 @@ export const ResizableImageExtension = Node.create({
           e.preventDefault();
           e.stopPropagation();
 
+          isInteracting = true;
+          dom.classList.add('is-interacting');
+
           const startX = e.clientX;
           const startY = e.clientY;
           const startWidth = currentAttrs.width;
           const startHeight = currentAttrs.height;
           const aspectRatio = startWidth / startHeight;
+
+          let targetWidth = startWidth;
+          let targetHeight = startHeight;
 
           const onMouseMove = (moveEvent: MouseEvent) => {
             const dx = moveEvent.clientX - startX;
@@ -293,15 +330,35 @@ export const ResizableImageExtension = Node.create({
               newHeight = newWidth / aspectRatio;
             }
 
-            currentAttrs.width = Math.round(newWidth);
-            currentAttrs.height = Math.round(newHeight);
-            dom.style.width = `${currentAttrs.width}px`;
-            dom.style.height = `${currentAttrs.height}px`;
+            targetWidth = Math.round(newWidth);
+            targetHeight = Math.round(newHeight);
+
+            // rAF Pipeline
+            if (!rafId) {
+              rafId = requestAnimationFrame(() => {
+                dom.style.width = `${targetWidth}px`;
+                dom.style.height = `${targetHeight}px`;
+                rafId = null;
+              });
+            }
           };
 
           const onMouseUp = () => {
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
+
+            if (rafId) {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+
+            isInteracting = false;
+            dom.classList.remove('is-interacting');
+
+            currentAttrs.width = targetWidth;
+            currentAttrs.height = targetHeight;
+            dom.style.width = `${currentAttrs.width}px`;
+            dom.style.height = `${currentAttrs.height}px`;
 
             if (typeof getPos === 'function') {
               const pos = getPos();
@@ -323,30 +380,91 @@ export const ResizableImageExtension = Node.create({
         });
       }
 
-      // Drag to move image
-      dom.draggable = true;
-      dom.addEventListener('dragstart', (e) => {
-        if (typeof getPos === 'function') {
-          const pos = getPos();
-          if (typeof pos === 'number') {
-            editor.commands.setNodeSelection(pos);
-            e.dataTransfer?.setData(
-              'text/html',
-              `<img src="${currentAttrs.src}" alt="${currentAttrs.alt || ''}" data-width="${currentAttrs.width}" data-height="${currentAttrs.height}" data-wrap="${currentAttrs.wrap}" />`
-            );
-          }
+      // DIRECT PICTURE MOVE PIPELINE WITH HARDWARE-ACCELERATED PREVIEW
+      dom.addEventListener('mousedown', (e) => {
+        if ((e.target as HTMLElement).classList.contains('image-resize-handle')) {
+          return;
         }
-      });
 
-      // Clicking on image sets node selection to activate Picture Format tab
-      dom.addEventListener('click', (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        if (typeof getPos === 'function') {
-          const pos = getPos();
-          if (typeof pos === 'number') {
-            editor.commands.setNodeSelection(pos);
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let moved = false;
+        let deltaX = 0;
+        let deltaY = 0;
+
+        isInteracting = true;
+        dom.classList.add('is-interacting');
+
+        const onMouseMove = (moveEvent: MouseEvent) => {
+          deltaX = moveEvent.clientX - startX;
+          deltaY = moveEvent.clientY - startY;
+
+          if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
+            moved = true;
+            dom.classList.add('is-moving');
           }
-        }
+
+          if (moved) {
+            if (!rafId) {
+              rafId = requestAnimationFrame(() => {
+                dom.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
+                dom.style.zIndex = '50';
+                rafId = null;
+              });
+            }
+          }
+        };
+
+        const onMouseUp = (upEvent: MouseEvent) => {
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+
+          isInteracting = false;
+          dom.classList.remove('is-interacting');
+          dom.classList.remove('is-moving');
+          dom.style.transform = '';
+          dom.style.zIndex = '';
+
+          if (typeof getPos === 'function') {
+            const currentPos = getPos();
+            if (typeof currentPos === 'number') {
+              if (moved && (Math.abs(deltaX) > 12 || Math.abs(deltaY) > 12)) {
+                try {
+                  const targetCoord = editor.view.posAtCoords({
+                    left: upEvent.clientX,
+                    top: upEvent.clientY,
+                  });
+                  if (targetCoord && typeof targetCoord.pos === 'number') {
+                    const targetPos = targetCoord.pos;
+                    if (Math.abs(targetPos - currentPos) > 1) {
+                      editor
+                        .chain()
+                        .deleteRange({ from: currentPos, to: currentPos + 1 })
+                        .insertContentAt(targetPos > currentPos ? targetPos - 1 : targetPos, {
+                          type: 'image',
+                          attrs: currentAttrs,
+                        })
+                        .run();
+                      return;
+                    }
+                  }
+                } catch {}
+              }
+              editor.commands.setNodeSelection(currentPos);
+            }
+          }
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
       });
 
       return {
@@ -359,6 +477,8 @@ export const ResizableImageExtension = Node.create({
         },
         update: (updatedNode) => {
           if (updatedNode.type.name !== 'image') return false;
+          if (isInteracting) return true;
+
           currentAttrs = { ...(updatedNode.attrs as ImageAttributes) };
 
           const updatedWrap = currentAttrs.wrap || 'square';
@@ -381,9 +501,7 @@ export const ResizableImageExtension = Node.create({
 
           dom.style.width = `${currentAttrs.width}px`;
           dom.style.height = `${currentAttrs.height}px`;
-          if (img.src !== currentAttrs.src) {
-            img.src = currentAttrs.src || '';
-          }
+          img.src = getBlobUrlForDataUrl(currentAttrs.src || '');
           img.alt = currentAttrs.alt || '';
           updateImgStyles();
           return true;

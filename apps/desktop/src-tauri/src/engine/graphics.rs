@@ -67,6 +67,8 @@ pub struct ShapeGraphicsInput {
     pub stroke_style: String, // "solid", "dashed", "dotted"
     pub shadow: bool,
     pub opacity: f32,
+    #[serde(default)]
+    pub fast_wireframe: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -98,13 +100,24 @@ pub fn angle_to_svg_coords(angle_deg: f32) -> (f32, f32, f32, f32) {
     )
 }
 
-/// Generates SVG defs and fill attributes for shapes (solid, gradient, pattern/picture)
+/// Generates SVG defs and fill attributes for shapes (solid, gradient, pattern/picture, or fast wireframe)
 pub fn generate_shape_graphics(input: &ShapeGraphicsInput) -> ShapeGraphicsResult {
     let shape_id = if input.shape_id.trim().is_empty() {
         "lx-shape-fill".to_string()
     } else {
         input.shape_id.trim().to_string()
     };
+
+    // Fast wireframe pipeline: during interactive moving and resizing, skip heavy pattern / filter generation
+    if input.fast_wireframe {
+        return ShapeGraphicsResult {
+            svg_defs: String::new(),
+            fill_attribute: "rgba(24, 90, 189, 0.08)".to_string(),
+            stroke_dasharray: "4,3".to_string(),
+            filter_style: String::new(),
+            css_fill: "rgba(24, 90, 189, 0.08)".to_string(),
+        };
+    }
 
     let mut svg_defs = String::new();
     let fill_attribute: String;
@@ -267,6 +280,7 @@ mod tests {
             stroke_style: "solid".to_string(),
             shadow: false,
             opacity: 100.0,
+            fast_wireframe: false,
         };
         let res = generate_shape_graphics(&input);
         assert_eq!(res.fill_attribute, "#ff0000");
@@ -294,6 +308,7 @@ mod tests {
             stroke_style: "dashed".to_string(),
             shadow: true,
             opacity: 90.0,
+            fast_wireframe: false,
         };
         let res = generate_shape_graphics(&input);
         assert_eq!(res.fill_attribute, "url(#grad-test123)");
@@ -317,12 +332,35 @@ mod tests {
             stroke_style: "dotted".to_string(),
             shadow: false,
             opacity: 100.0,
+            fast_wireframe: false,
         };
         let res = generate_shape_graphics(&input);
         assert_eq!(res.fill_attribute, "url(#pat-pic_shape)");
         assert!(res.svg_defs.contains("pattern"));
         assert!(res.svg_defs.contains("pat-pic_shape"));
         assert!(res.svg_defs.contains("abc123"));
+    }
+
+    #[test]
+    fn test_generate_shape_fast_wireframe() {
+        let input = ShapeGraphicsInput {
+            shape_id: "fast_shape".to_string(),
+            fill_type: "picture".to_string(),
+            fill_color: None,
+            gradient: None,
+            image_url: Some("data:image/png;base64,large_photo_string".to_string()),
+            stroke_color: "#185abd".to_string(),
+            stroke_width: 2.0,
+            stroke_style: "solid".to_string(),
+            shadow: true,
+            opacity: 100.0,
+            fast_wireframe: true,
+        };
+        let res = generate_shape_graphics(&input);
+        assert!(res.svg_defs.is_empty());
+        assert_eq!(res.fill_attribute, "rgba(24, 90, 189, 0.08)");
+        assert_eq!(res.stroke_dasharray, "4,3");
+        assert!(res.filter_style.is_empty());
     }
 
     #[test]

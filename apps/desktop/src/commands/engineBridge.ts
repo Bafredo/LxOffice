@@ -303,6 +303,7 @@ export interface ShapeGraphicsInput {
   stroke_style: 'solid' | 'dashed' | 'dotted';
   shadow: boolean;
   opacity: number;
+  fast_wireframe?: boolean;
 }
 
 export interface ShapeGraphicsResult {
@@ -312,6 +313,33 @@ export interface ShapeGraphicsResult {
   filter_style: string;
   css_fill: string;
 }
+
+const blobUrlCache = new Map<string, string>();
+export const getBlobUrlForDataUrl = (dataUrl: string): string => {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || typeof window === 'undefined' || !window.URL) {
+    return dataUrl;
+  }
+  if (blobUrlCache.has(dataUrl)) {
+    return blobUrlCache.get(dataUrl)!;
+  }
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return dataUrl;
+    const mime = parts[0].match(/:(.*?);/)?.[1] || 'image/png';
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    const blob = new Blob([u8arr], { type: mime });
+    const blobUrl = URL.createObjectURL(blob);
+    blobUrlCache.set(dataUrl, blobUrl);
+    return blobUrl;
+  } catch {
+    return dataUrl;
+  }
+};
 
 export const angleToSvgCoords = (angleDeg: number): [number, number, number, number] => {
   const rad = (angleDeg * Math.PI) / 180;
@@ -327,6 +355,16 @@ export const angleToSvgCoords = (angleDeg: number): [number, number, number, num
 export const invokeComputeShapeGraphics = async (
   input: ShapeGraphicsInput
 ): Promise<ShapeGraphicsResult> => {
+  if (input.fast_wireframe) {
+    return {
+      svg_defs: '',
+      fill_attribute: 'rgba(24, 90, 189, 0.08)',
+      stroke_dasharray: '4,3',
+      filter_style: '',
+      css_fill: 'rgba(24, 90, 189, 0.08)',
+    };
+  }
+
   if (isTauri()) {
     try {
       return await invoke<ShapeGraphicsResult>('compute_shape_graphics', { input });

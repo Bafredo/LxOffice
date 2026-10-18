@@ -168,3 +168,45 @@ test('angleToSvgCoords calculates percentages in [0, 100]', () => {
   assert.equal(vy1, 0);
   assert.equal(vy2, 100);
 });
+
+test('renderShapeSvg fastWireframe renders shape-only outline skipping heavy pattern defs', () => {
+  const wireframeSvg = renderShapeSvg(
+    {
+      shapeType: 'rounded-rectangle',
+      fillType: 'picture',
+      imageFillUrl: 'data:image/png;base64,massive_base64_photo_string',
+      stroke: '#185abd',
+      strokeWidth: 2,
+    },
+    'wf-test',
+    { fastWireframe: true }
+  );
+
+  // Fast wireframe must NOT contain pattern, image href, or defs
+  assert.equal(wireframeSvg.includes('<pattern'), false);
+  assert.equal(wireframeSvg.includes('massive_base64_photo_string'), false);
+  assert.equal(wireframeSvg.includes('<defs>'), false);
+  // It renders fast geometry with lightweight tint and wireframe stroke
+  assert.match(wireframeSvg, /<rect /);
+  assert.match(wireframeSvg, /fill="rgba\(24, 90, 189, 0\.08\)"/);
+  assert.match(wireframeSvg, /stroke-dasharray="4,3"/);
+});
+
+test('invokeComputeShapeGraphics fast_wireframe returns fast blueprint geometry', async () => {
+  const res = await invokeComputeShapeGraphics({
+    shape_id: 'test_fast',
+    fill_type: 'picture',
+    image_url: 'data:image/png;base64,large_img',
+    stroke_color: '#185abd',
+    stroke_width: 2,
+    stroke_style: 'solid',
+    shadow: true,
+    opacity: 100,
+    fast_wireframe: true,
+  });
+
+  assert.equal(res.svg_defs, '');
+  assert.equal(res.fill_attribute, 'rgba(24, 90, 189, 0.08)');
+  assert.equal(res.stroke_dasharray, '4,3');
+  assert.equal(res.filter_style, '');
+});

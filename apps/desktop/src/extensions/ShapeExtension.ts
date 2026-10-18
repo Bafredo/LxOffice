@@ -1,5 +1,32 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
+const blobUrlCache = new Map<string, string>();
+export const getBlobUrlForDataUrl = (dataUrl: string): string => {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || typeof window === 'undefined' || !window.URL) {
+    return dataUrl;
+  }
+  if (blobUrlCache.has(dataUrl)) {
+    return blobUrlCache.get(dataUrl)!;
+  }
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return dataUrl;
+    const mime = parts[0].match(/:(.*?);/)?.[1] || 'image/png';
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    const blob = new Blob([u8arr], { type: mime });
+    const blobUrl = URL.createObjectURL(blob);
+    blobUrlCache.set(dataUrl, blobUrl);
+    return blobUrl;
+  } catch {
+    return dataUrl;
+  }
+};
+
 export const angleToSvgCoords = (angleDeg: number): [number, number, number, number] => {
   const rad = (angleDeg * Math.PI) / 180;
   const dx = Math.sin(rad);
@@ -52,7 +79,11 @@ declare module '@tiptap/core' {
   }
 }
 
-export const renderShapeSvg = (attrs: Partial<ShapeAttributes>, uniqueId = 'shape'): string => {
+export const renderShapeSvg = (
+  attrs: Partial<ShapeAttributes>,
+  uniqueId = 'shape',
+  options?: { fastWireframe?: boolean }
+): string => {
   const {
     shapeType = 'rectangle',
     fillType = 'solid',
@@ -73,6 +104,43 @@ export const renderShapeSvg = (attrs: Partial<ShapeAttributes>, uniqueId = 'shap
   let effectiveFill = fill || '#eaf2fc';
   let defsXml = '';
 
+  // Pipeline optimization: during active moving or resizing, render a fast lightweight vector wireframe
+  // skipping heavy pattern XML serialization, base64 decoding, and SVG filter computations
+  if (options?.fastWireframe) {
+    effectiveFill = 'rgba(24, 90, 189, 0.08)';
+    const dashAttr = 'stroke-dasharray="4,3"';
+    let body = '';
+    switch (shapeType) {
+      case 'rounded-rectangle':
+        body = `<rect x="2" y="2" width="96" height="96" rx="14" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'oval':
+        body = `<ellipse cx="50" cy="50" rx="48" ry="48" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'triangle':
+        body = `<polygon points="50,4 96,96 4,96" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'diamond':
+        body = `<polygon points="50,4 96,50 50,96 4,50" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'arrow':
+        body = `<path d="M 4 35 L 56 35 L 56 16 L 96 50 L 56 84 L 56 65 L 4 65 Z" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'star':
+        body = `<polygon points="50,4 63,35 96,35 69,56 80,90 50,68 20,90 31,56 4,35 37,35" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'line':
+        body = `<line x1="4" y1="50" x2="96" y2="50" stroke="${stroke}" stroke-width="${Math.max(2, sw)}" stroke-linecap="round" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+      case 'rectangle':
+      default:
+        body = `<rect x="2" y="2" width="96" height="96" rx="2" fill="${effectiveFill}" stroke="${stroke}" stroke-width="${sw}" ${dashAttr} vector-effect="non-scaling-stroke" />`;
+        break;
+    }
+    return body;
+  }
+
+  // Full high-fidelity rendering pipeline (applied on release or initial render)
   if (fillType === 'none') {
     effectiveFill = 'transparent';
   } else if (fillType === 'gradient') {
@@ -96,9 +164,11 @@ export const renderShapeSvg = (attrs: Partial<ShapeAttributes>, uniqueId = 'shap
     effectiveFill = `url(#${gradId})`;
   } else if (fillType === 'picture' && imageFillUrl) {
     const patId = `pat-${uniqueId}`;
+    // Pipeline optimization: use in-memory blob URL to prevent megabytes of base64 strings in SVG DOM
+    const effectiveImgHref = getBlobUrlForDataUrl(imageFillUrl);
     defsXml = `
       <pattern id="${patId}" patternUnits="userSpaceOnUse" width="100%" height="100%" viewBox="0 0 100 100">
-        <image href="${imageFillUrl}" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice" />
+        <image href="${effectiveImgHref}" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice" />
       </pattern>
     `;
     effectiveFill = `url(#${patId})`;
@@ -273,7 +343,6 @@ export const ShapeExtension = Node.create({
 
   renderHTML({ HTMLAttributes, node }) {
     const wrap = (node.attrs.wrap as string) || 'square';
-    // STRICT zero top and bottom margin so text flows cleanly beside shapes adhering to line height
     let wrapStyle = 'float: left; margin: 0 16px 0 0; display: block;';
     if (wrap === 'right') {
       wrapStyle = 'float: right; margin: 0 0 0 16px; display: block;';
@@ -319,7 +388,6 @@ export const ShapeExtension = Node.create({
       dom.setAttribute('data-wrap', wrap);
       dom.setAttribute('contenteditable', 'false');
 
-      // STRICT zero vertical margin
       if (wrap === 'right') {
         dom.style.float = 'right';
         dom.style.margin = '0 0 0 16px';
@@ -339,20 +407,25 @@ export const ShapeExtension = Node.create({
       dom.style.height = `${currentAttrs.height}px`;
 
       const svgContainer = document.createElement('span');
-      svgContainer.className = 'w-full h-full block';
+      svgContainer.className = 'w-full h-full block pointer-events-none';
       svgContainer.style.display = 'block';
       svgContainer.style.width = '100%';
       svgContainer.style.height = '100%';
 
-      const updateSvgContent = () => {
+      const updateSvgContent = (fastWireframe = false) => {
         svgContainer.innerHTML = `
           <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="overflow: visible; display: block;">
-            ${renderShapeSvg(currentAttrs, uniqueId)}
+            ${renderShapeSvg(currentAttrs, uniqueId, { fastWireframe })}
           </svg>
         `;
       };
-      updateSvgContent();
+      // Initial render with full fill
+      updateSvgContent(false);
       dom.appendChild(svgContainer);
+
+      // Eventual consistency & interaction state
+      let isInteracting = false;
+      let rafId: number | null = null;
 
       // 8 Resize handles for standard Word shape manipulation
       const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
@@ -366,10 +439,19 @@ export const ShapeExtension = Node.create({
           e.preventDefault();
           e.stopPropagation();
 
+          isInteracting = true;
+          dom.classList.add('is-interacting');
+
+          // Switch UI to lightweight vector wireframe (shape-only, zero heavy image decoding)
+          updateSvgContent(true);
+
           const startX = e.clientX;
           const startY = e.clientY;
           const startWidth = currentAttrs.width;
           const startHeight = currentAttrs.height;
+
+          let targetWidth = startWidth;
+          let targetHeight = startHeight;
 
           const onMouseMove = (moveEvent: MouseEvent) => {
             const dx = moveEvent.clientX - startX;
@@ -383,17 +465,40 @@ export const ShapeExtension = Node.create({
             if (h.includes('s')) newHeight = Math.max(20, startHeight + dy);
             if (h.includes('n')) newHeight = Math.max(20, startHeight - dy);
 
-            currentAttrs.width = Math.round(newWidth);
-            currentAttrs.height = Math.round(newHeight);
-            dom.style.width = `${currentAttrs.width}px`;
-            dom.style.height = `${currentAttrs.height}px`;
-            updateSvgContent();
+            targetWidth = Math.round(newWidth);
+            targetHeight = Math.round(newHeight);
+
+            // rAF Pipeline: update DOM dimensions smoothly without regenerating inner SVG
+            if (!rafId) {
+              rafId = requestAnimationFrame(() => {
+                dom.style.width = `${targetWidth}px`;
+                dom.style.height = `${targetHeight}px`;
+                rafId = null;
+              });
+            }
           };
 
           const onMouseUp = () => {
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
 
+            if (rafId) {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+
+            isInteracting = false;
+            dom.classList.remove('is-interacting');
+
+            currentAttrs.width = targetWidth;
+            currentAttrs.height = targetHeight;
+            dom.style.width = `${currentAttrs.width}px`;
+            dom.style.height = `${currentAttrs.height}px`;
+
+            // On release: do the full filling!
+            updateSvgContent(false);
+
+            // Eventual consistency: commit atomic transaction to editor model
             if (typeof getPos === 'function') {
               const pos = getPos();
               if (typeof pos === 'number') {
@@ -414,30 +519,102 @@ export const ShapeExtension = Node.create({
         });
       }
 
-      // Drag to move shape to another position in document
-      dom.draggable = true;
-      dom.addEventListener('dragstart', (e) => {
-        if (typeof getPos === 'function') {
-          const pos = getPos();
-          if (typeof pos === 'number') {
-            editor.commands.setNodeSelection(pos);
-            e.dataTransfer?.setData(
-              'text/html',
-              `<span data-type="shape" data-shape-type="${currentAttrs.shapeType}" data-width="${currentAttrs.width}" data-height="${currentAttrs.height}" data-fill="${currentAttrs.fill}" data-stroke="${currentAttrs.stroke}" data-stroke-width="${currentAttrs.strokeWidth}" data-wrap="${currentAttrs.wrap}"></span>`
-            );
-          }
+      // DIRECT SHAPE MOVE WITH SHAPE-ONLY WIREFRAME ON UI, FILLING COMMITTED ON RELEASE
+      dom.addEventListener('mousedown', (e) => {
+        // If clicking a resize handle, let handle mousedown process it
+        if ((e.target as HTMLElement).classList.contains('shape-resize-handle')) {
+          return;
         }
-      });
 
-      // Selecting the shape highlights it and opens Shape Format tab
-      dom.addEventListener('click', (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        if (typeof getPos === 'function') {
-          const pos = getPos();
-          if (typeof pos === 'number') {
-            editor.commands.setNodeSelection(pos);
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let moved = false;
+        let deltaX = 0;
+        let deltaY = 0;
+
+        isInteracting = true;
+        dom.classList.add('is-interacting');
+
+        // Switch to lightweight shape-only wireframe mode immediately
+        updateSvgContent(true);
+
+        const onMouseMove = (moveEvent: MouseEvent) => {
+          deltaX = moveEvent.clientX - startX;
+          deltaY = moveEvent.clientY - startY;
+
+          if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
+            moved = true;
+            dom.classList.add('is-moving');
           }
-        }
+
+          if (moved) {
+            // Hardware-accelerated translate3d pipeline on compositor thread
+            if (!rafId) {
+              rafId = requestAnimationFrame(() => {
+                dom.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
+                dom.style.zIndex = '50';
+                rafId = null;
+              });
+            }
+          }
+        };
+
+        const onMouseUp = (upEvent: MouseEvent) => {
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+
+          isInteracting = false;
+          dom.classList.remove('is-interacting');
+          dom.classList.remove('is-moving');
+          dom.style.transform = '';
+          dom.style.zIndex = '';
+
+          // On release: do the filling!
+          updateSvgContent(false);
+
+          if (typeof getPos === 'function') {
+            const currentPos = getPos();
+            if (typeof currentPos === 'number') {
+              if (moved && (Math.abs(deltaX) > 12 || Math.abs(deltaY) > 12)) {
+                // Eventual consistency: calculate drop position in editor document
+                try {
+                  const targetCoord = editor.view.posAtCoords({
+                    left: upEvent.clientX,
+                    top: upEvent.clientY,
+                  });
+                  if (targetCoord && typeof targetCoord.pos === 'number') {
+                    const targetPos = targetCoord.pos;
+                    if (Math.abs(targetPos - currentPos) > 1) {
+                      // Atomic move: delete from currentPos and insert at targetPos
+                      editor
+                        .chain()
+                        .deleteRange({ from: currentPos, to: currentPos + 1 })
+                        .insertContentAt(targetPos > currentPos ? targetPos - 1 : targetPos, {
+                          type: 'shape',
+                          attrs: currentAttrs,
+                        })
+                        .run();
+                      return;
+                    }
+                  }
+                } catch {}
+              }
+              // If not moved far, treat as click-to-select
+              editor.commands.setNodeSelection(currentPos);
+            }
+          }
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
       });
 
       return {
@@ -450,6 +627,9 @@ export const ShapeExtension = Node.create({
         },
         update: (updatedNode) => {
           if (updatedNode.type.name !== 'shape') return false;
+          // If the user is currently interacting (dragging or resizing), defer DOM reconstruction
+          if (isInteracting) return true;
+
           currentAttrs = { ...(updatedNode.attrs as ShapeAttributes) };
 
           const updatedWrap = currentAttrs.wrap || 'square';
@@ -472,7 +652,7 @@ export const ShapeExtension = Node.create({
 
           dom.style.width = `${currentAttrs.width}px`;
           dom.style.height = `${currentAttrs.height}px`;
-          updateSvgContent();
+          updateSvgContent(false);
           return true;
         },
         destroy: () => {},

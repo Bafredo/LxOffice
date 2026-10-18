@@ -298,6 +298,21 @@ html[data-drawing-shape] .tiptap * {
 .handle-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
 .handle-w  { top: calc(50% - 4px); left: -4px; cursor: ew-resize; }
 
+/* Hardware-accelerated interaction pipeline */
+.word-shape-inline.is-interacting,
+.word-image-inline.is-interacting {
+  will-change: width, height, transform;
+  user-select: none;
+}
+
+.word-shape-inline.is-moving,
+.word-image-inline.is-moving {
+  cursor: grabbing !important;
+  opacity: 0.9;
+  filter: drop-shadow(0 6px 14px rgba(24, 90, 189, 0.3));
+  transition: none !important;
+}
+
 
 @container (max-width: 1550px) {
   .ribbon-spec-group { flex: 0 0 125px; min-width: 125px; max-width: none; }
