@@ -29,6 +29,7 @@ import { HorizontalRuler } from './components/Ruler/HorizontalRuler';
 import { DocumentCanvas } from './components/Editor/DocumentCanvas';
 import { StatusBar } from './components/StatusBar/StatusBar';
 import { BackstageView, AppSettings, defaultAppSettings } from './components/Backstage/BackstageView';
+import { UnsavedChangesDialog } from './components/Dialogs/UnsavedChangesDialog';
 import { PageSetup, ViewMode, DocumentMetadata, RibbonTab } from './types';
 import { CommandBrowser } from './components/Ribbon/SpecCommands';
 import { SpecCommand } from './specCatalog';
@@ -53,8 +54,20 @@ export const App: React.FC = () => {
   const [commandTab, setCommandTab] = useState<RibbonTab>('home');
   const [commandSelection, setCommandSelection] = useState<SpecCommand | null>(null);
   const [drawingShape, setDrawingShape] = useState<ShapeType | null>(null);
+  const [isEditingHeaderFooter, setIsEditingHeaderFooter] = useState(false);
+  const [unsavedDialogOpen, setUnsavedDialogOpen] = useState(false);
+  const [unsavedSaving, setUnsavedSaving] = useState(false);
+  const [pendingUnsavedAction, setPendingUnsavedAction] = useState<
+    | { type: 'close' }
+    | { type: 'new'; template?: DocumentTemplate }
+    | { type: 'open' }
+    | { type: 'open_path'; path: string }
+    | { type: 'open_recent'; doc: RecentDocumentItem | CloudDocument }
+    | null
+  >(null);
   const saveInProgress = useRef(false);
   const dirtyRef = useRef(false);
+  const forceCloseRef = useRef(false);
   const documentCounter = useRef(1);
   const statsDebounceRef = useRef<number | null>(null);
 
@@ -76,6 +89,11 @@ export const App: React.FC = () => {
     paragraphCount: 1,
     lastModified: new Date(),
   });
+
+  const metadataRef = useRef(metadata);
+  useEffect(() => {
+    metadataRef.current = metadata;
+  }, [metadata]);
 
   const [pageSetup, setPageSetup] = useState<PageSetup>(defaultPageSetup);
 
@@ -250,9 +268,12 @@ export const App: React.FC = () => {
         e.preventDefault();
         handlePrint();
       }
-      // Escape: Close Backstage
+      // Escape: Close Backstage or Header/Footer editing
       if (e.key === 'Escape' && isBackstageOpen) {
         setIsBackstageOpen(false);
+      }
+      if (e.key === 'Escape' && isEditingHeaderFooter) {
+        setIsEditingHeaderFooter(false);
       }
       if (e.key === 'Escape') setCommandBrowserOpen(false);
       if (e.altKey && e.key.toLowerCase() === 'q') {
@@ -263,7 +284,38 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isBackstageOpen, editor, metadata, pageSetup]);
+  }, [isBackstageOpen, isEditingHeaderFooter, editor, metadata, pageSetup]);
+
+  // Intercept window close when uncommitted changes exist
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlistenFn: (() => void) | undefined;
+    import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      getCurrentWindow().onCloseRequested((event) => {
+        if (forceCloseRef.current) return;
+        if (!dirtyRef.current && metadataRef.current.saved) return;
+        event.preventDefault();
+        setPendingUnsavedAction({ type: 'close' });
+        setUnsavedDialogOpen(true);
+      }).then((unlisten) => {
+        unlistenFn = unlisten;
+      });
+    });
+    return () => {
+      if (unlistenFn) unlistenFn();
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current || !metadataRef.current.saved) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
 
   // Background AutoSave (2s by default, interval & toggle configurable in Options & About under File)
   useEffect(() => {
@@ -343,18 +395,36 @@ export const App: React.FC = () => {
     return handleSave(true, targetPath);
   };
 
-  const handleNewDocument = (template: DocumentTemplate = 'blank'): boolean => {
-    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and create a new document?'))) return false;
+  const doCloseWindow = () => {
+    if (isTauri()) {
+      forceCloseRef.current = true;
+      import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+        getCurrentWindow().destroy().catch(() => getCurrentWindow().close());
+      });
+    } else {
+      window.close();
+    }
+  };
+
+  const doNewDocument = (template: DocumentTemplate = 'blank'): boolean => {
+    if (!editor) return false;
     documentCounter.current += 1;
     editor.commands.setContent(templates[template].content);
-    dirtyRef.current = true;
+    dirtyRef.current = false;
     setPageSetup(defaultPageSetup());
-    setMetadata({ title: template === 'blank' ? `Document${documentCounter.current}` : templates[template].title, saved: false, pageCount: 1, ...documentStatistics(editor), lastModified: new Date() });
+    setMetadata({
+      title: template === 'blank' ? `Document${documentCounter.current}` : templates[template].title,
+      saved: true,
+      pageCount: 1,
+      ...documentStatistics(editor),
+      lastModified: new Date(),
+    });
+    setIsBackstageOpen(false);
     return true;
   };
 
-  const handleOpenDocument = async () => {
-    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open another document?'))) return;
+  const doOpenDocument = async () => {
+    if (!editor) return;
     try {
       const opened = await openDocumentFile();
       if (!opened) return;
@@ -380,8 +450,8 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOpenDocumentFromPath = async (filePath: string) => {
-    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open this document?'))) return;
+  const doOpenDocumentFromPath = async (filePath: string) => {
+    if (!editor) return;
     try {
       const opened = await openDocumentFromPath(filePath);
       if (!opened) return;
@@ -408,8 +478,8 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOpenRecentDocument = async (doc: RecentDocumentItem | CloudDocument) => {
-    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open this document?'))) return;
+  const doOpenRecentDocument = async (doc: RecentDocumentItem | CloudDocument) => {
+    if (!editor) return;
     try {
       // 1. Try real file path from disk first if available
       if ('filePath' in doc && doc.filePath) {
@@ -463,13 +533,98 @@ export const App: React.FC = () => {
           content: doc.content,
         });
         setIsBackstageOpen(false);
-        return;
       }
-
-      handleOpenDocument();
     } catch (error) {
-      alert(`Could not open document: ${error instanceof Error ? error.message : String(error)}`);
+      alert(`Could not open recent document: ${error instanceof Error ? error.message : String(error)}`);
     }
+  };
+
+  const executePendingAction = (action: typeof pendingUnsavedAction) => {
+    if (!action) return;
+    if (action.type === 'close') {
+      doCloseWindow();
+    } else if (action.type === 'new') {
+      doNewDocument(action.template);
+    } else if (action.type === 'open') {
+      void doOpenDocument();
+    } else if (action.type === 'open_path') {
+      void doOpenDocumentFromPath(action.path);
+    } else if (action.type === 'open_recent') {
+      void doOpenRecentDocument(action.doc);
+    }
+    setPendingUnsavedAction(null);
+  };
+
+  const handleUnsavedDialogSave = async () => {
+    setUnsavedSaving(true);
+    try {
+      const ok = await handleSave(false);
+      if (ok) {
+        const action = pendingUnsavedAction;
+        setUnsavedDialogOpen(false);
+        executePendingAction(action);
+      }
+    } finally {
+      setUnsavedSaving(false);
+    }
+  };
+
+  const handleUnsavedDialogDontSave = () => {
+    dirtyRef.current = false;
+    setMetadata((prev) => ({ ...prev, saved: true }));
+    const action = pendingUnsavedAction;
+    setUnsavedDialogOpen(false);
+    executePendingAction(action);
+  };
+
+  const handleUnsavedDialogCancel = () => {
+    setUnsavedDialogOpen(false);
+    setPendingUnsavedAction(null);
+  };
+
+  const handleRequestWindowClose = () => {
+    if (dirtyRef.current || !metadata.saved) {
+      setPendingUnsavedAction({ type: 'close' });
+      setUnsavedDialogOpen(true);
+    } else {
+      doCloseWindow();
+    }
+  };
+
+  const handleNewDocument = (template: DocumentTemplate = 'blank'): boolean => {
+    if (dirtyRef.current || !metadata.saved) {
+      setPendingUnsavedAction({ type: 'new', template });
+      setUnsavedDialogOpen(true);
+      return false;
+    }
+    return doNewDocument(template);
+  };
+
+  const handleOpenDocument = () => {
+    if (dirtyRef.current || !metadata.saved) {
+      setPendingUnsavedAction({ type: 'open' });
+      setUnsavedDialogOpen(true);
+      return;
+    }
+    void doOpenDocument();
+  };
+
+  const handleOpenDocumentFromPath = (path: string) => {
+    if (dirtyRef.current || !metadata.saved) {
+      setPendingUnsavedAction({ type: 'open_path', path });
+      setUnsavedDialogOpen(true);
+      return;
+    }
+    void doOpenDocumentFromPath(path);
+  };
+
+  const handleOpenRecentDocument = (doc: RecentDocumentItem | CloudDocument) => {
+    if (dirtyRef.current || !metadata.saved) {
+      setPendingUnsavedAction({ type: 'open_recent', doc });
+      setUnsavedDialogOpen(true);
+      return;
+    }
+    void doOpenRecentDocument(doc);
   };
 
   const handlePrint = () => {
@@ -526,6 +681,7 @@ export const App: React.FC = () => {
         canUndo={canUndo}
         canRedo={canRedo}
         onSearchFocus={() => { setCommandSelection(null); setCommandBrowserOpen(true); }}
+        onClose={handleRequestWindowClose}
       />
 
       {/* 2. Microsoft Word Ribbon System */}
@@ -549,6 +705,10 @@ export const App: React.FC = () => {
         }}
         onCommand={runCommand}
         onStartDrawShape={(st) => setDrawingShape(st)}
+        isEditingHeaderFooter={isEditingHeaderFooter}
+        onCloseHeaderFooter={() => setIsEditingHeaderFooter(false)}
+        onEditHeaderFooter={() => setIsEditingHeaderFooter(true)}
+        documentTitle={metadata.title}
       />}
 
       {/* 3. Horizontal Interactive Ruler */}
@@ -569,6 +729,15 @@ export const App: React.FC = () => {
         zoom={zoom}
         drawingShape={drawingShape}
         onFinishDrawShape={() => setDrawingShape(null)}
+        documentTitle={metadata.title}
+        isEditingHeaderFooter={isEditingHeaderFooter}
+        onStartEditHeaderFooter={() => setIsEditingHeaderFooter(true)}
+        onCloseHeaderFooter={() => setIsEditingHeaderFooter(false)}
+        onUpdatePageSetup={(updates) => {
+          dirtyRef.current = true;
+          setPageSetup((prev) => ({ ...prev, ...updates }));
+          setMetadata((prev) => ({ ...prev, saved: false }));
+        }}
       />
 
       {/* 5. Bottom Status Bar */}
@@ -610,6 +779,16 @@ export const App: React.FC = () => {
         documentContent={editor?.getHTML() || ''}
       />
       <CommandBrowser open={commandBrowserOpen} onClose={() => setCommandBrowserOpen(false)} activeTab={commandTab} selectedCommand={commandSelection} onExecute={runCommand} />
+
+      {/* 7. Word Unsaved Changes Confirmation Dialog */}
+      <UnsavedChangesDialog
+        isOpen={unsavedDialogOpen}
+        documentTitle={metadata.title}
+        saving={unsavedSaving}
+        onSave={handleUnsavedDialogSave}
+        onDontSave={handleUnsavedDialogDontSave}
+        onCancel={handleUnsavedDialogCancel}
+      />
     </div>
   );
 };

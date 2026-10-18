@@ -20,6 +20,7 @@ interface TitleBarProps {
   canUndo: boolean;
   canRedo: boolean;
   onSearchFocus?: () => void;
+  onClose?: () => void;
 }
 
 export const TitleBar: React.FC<TitleBarProps> = ({
@@ -32,6 +33,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   canUndo,
   canRedo,
   onSearchFocus,
+  onClose,
 }) => {
   const handleMinimize = async () => {
     try {
@@ -52,6 +54,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   };
 
   const handleClose = async () => {
+    if (onClose) {
+      onClose();
+      return;
+    }
     try {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().close();

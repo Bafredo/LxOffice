@@ -1,6 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
 export { isTauri };
-import { defaultPageSetup, fileNameFromPath, parseDocument, serializeDocument, titleFromPath, type NativeDocument } from './documentFormat';
+import { defaultPageSetup, defaultHeaderFooter, fileNameFromPath, parseDocument, serializeDocument, titleFromPath, type NativeDocument } from './documentFormat';
 import { invokeExportDocx, invokeImportDocx } from './commands/engineBridge';
 
 export interface OpenedDocument {
@@ -26,6 +26,7 @@ const extractPageSetupFromHtml = (htmlContent: string) => {
         paperSize: parsed.paperSize || 'a4',
         orientation: parsed.orientation || 'portrait',
         margins: parsed.margins || defaultPageSetup().margins,
+        headerFooter: parsed.headerFooter || defaultHeaderFooter(),
       };
     } catch {}
   }

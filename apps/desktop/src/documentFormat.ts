@@ -1,4 +1,5 @@
-import type { PageSetup } from './types';
+import type { PageSetup, HeaderFooterConfig } from './types';
+export type { HeaderFooterConfig };
 
 export interface NativeDocument {
   version: 1;
@@ -12,9 +13,26 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 const withoutExtension = (name: string) => name.replace(/\.[^/.]+$/, '');
 const escapeHtml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
+export const defaultHeaderFooter = (): HeaderFooterConfig => ({
+  headerLeft: '',
+  headerCenter: '',
+  headerRight: '',
+  footerLeft: '',
+  footerCenter: '',
+  footerRight: '',
+  showPageNumber: true,
+  pageNumberFormat: 'number',
+  pageNumberPosition: 'bottom-right',
+  differentFirstPage: false,
+  headerDistance: 36,
+  footerDistance: 36,
+});
+
 export const defaultPageSetup = (): PageSetup => ({
-  paperSize: 'a4', orientation: 'portrait',
+  paperSize: 'a4',
+  orientation: 'portrait',
   margins: { top: 96, bottom: 96, left: 96, right: 96 },
+  headerFooter: defaultHeaderFooter(),
 });
 
 const pageSetupFromUnknown = (value: unknown): PageSetup => {
@@ -28,7 +46,19 @@ const pageSetupFromUnknown = (value: unknown): PageSetup => {
       !['top', 'bottom', 'left', 'right'].every((side) => typeof margins[side] === 'number' && Number.isFinite(margins[side]) && Number(margins[side]) >= 0 && Number(margins[side]) <= 400)) {
     throw new Error('Document page setup is invalid.');
   }
-  return setup as unknown as PageSetup;
+  return {
+    paperSize: setup.paperSize as PageSetup['paperSize'],
+    orientation: setup.orientation as PageSetup['orientation'],
+    margins: {
+      top: Number(margins.top),
+      bottom: Number(margins.bottom),
+      left: Number(margins.left),
+      right: Number(margins.right),
+    },
+    headerFooter: (setup.headerFooter && typeof setup.headerFooter === 'object')
+      ? { ...defaultHeaderFooter(), ...(setup.headerFooter as HeaderFooterConfig) }
+      : defaultHeaderFooter(),
+  };
 };
 
 export const parseDocument = (raw: string, name: string): NativeDocument => {

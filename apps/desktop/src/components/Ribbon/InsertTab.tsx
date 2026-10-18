@@ -46,9 +46,14 @@ import { ShapeType } from '../../extensions/ShapeExtension';
 interface InsertTabProps {
   editor: Editor | null;
   onStartDrawShape?: (shapeType: ShapeType) => void;
+  onEditHeaderFooter?: (section: 'header' | 'footer') => void;
 }
 
-export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }) => {
+export const InsertTab: React.FC<InsertTabProps> = ({
+  editor,
+  onStartDrawShape,
+  onEditHeaderFooter,
+}) => {
   // Popover and dialog states
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverRows, setHoverRows] = useState(0);
@@ -605,23 +610,32 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }
         <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
           <div className="flex flex-col space-y-0.5 flex-1 justify-center">
             <button
-              onClick={showInfo('header')}
-              title="Header"
+              onClick={(e) => {
+                if (onEditHeaderFooter) onEditHeaderFooter('header');
+                else showInfo('header')(e);
+              }}
+              title="Header (Double-click page top or edit header)"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >
               <FileText className="w-3.5 h-3.5 text-[#185abd]" />
               <span>Header</span>
             </button>
             <button
-              onClick={showInfo('footer')}
-              title="Footer"
+              onClick={(e) => {
+                if (onEditHeaderFooter) onEditHeaderFooter('footer');
+                else showInfo('footer')(e);
+              }}
+              title="Footer (Double-click page bottom or edit footer)"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >
               <FileText className="w-3.5 h-3.5 text-slate-600" />
               <span>Footer</span>
             </button>
             <button
-              onClick={showInfo('page-number', () => insertSymbolChar(' [Page 1] '))}
+              onClick={(e) => {
+                if (onEditHeaderFooter) onEditHeaderFooter('footer');
+                else showInfo('page-number', () => insertSymbolChar(' [Page 1] '))(e);
+              }}
               title="Page Number"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >

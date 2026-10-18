@@ -10,7 +10,15 @@ export interface AutoPageBreakState {
 
 export const autoPageBreakPluginKey = new PluginKey<AutoPageBreakState>('autoPageBreak');
 
-export function createAutoPageBreakElement(marginTop: number, marginBottom: number): HTMLElement {
+export function createAutoPageBreakElement(
+  marginTop: number,
+  marginBottom: number,
+  pageIndex = 1,
+  totalPages = 1,
+  headerText = '',
+  footerText = '',
+  pageNumberFormatted = ''
+): HTMLElement {
   const dom = document.createElement('div');
   dom.className = 'page-break-node auto-page-break';
   dom.setAttribute('data-type', 'page-break');
@@ -21,9 +29,9 @@ export function createAutoPageBreakElement(marginTop: number, marginBottom: numb
   sheetBottom.className = 'page-break-sheet-bottom flex flex-col justify-end';
   sheetBottom.style.minHeight = `${Math.max(24, marginBottom)}px`;
   sheetBottom.innerHTML = `
-    <div class="page-break-footer flex justify-between text-[10px] text-slate-300 select-none px-4 pb-2 border-t border-dashed border-slate-200">
-      <span>Footer</span>
-      <span>LxOffice Document</span>
+    <div class="page-break-footer flex justify-between items-center text-[10px] text-slate-400 select-none pb-2 border-t border-dashed border-slate-200">
+      <span class="truncate max-w-[60%]">${footerText || 'Footer'}</span>
+      <span class="font-medium text-slate-500">${pageNumberFormatted || `Page ${pageIndex}`}</span>
     </div>
   `;
 
@@ -42,9 +50,9 @@ export function createAutoPageBreakElement(marginTop: number, marginBottom: numb
   sheetTop.className = 'page-break-sheet-top flex flex-col justify-start';
   sheetTop.style.height = `${Math.max(24, marginTop)}px`;
   sheetTop.innerHTML = `
-    <div class="page-break-header flex justify-between text-[10px] text-slate-300 select-none px-4 pt-2 border-b border-dashed border-slate-200">
-      <span>Header</span>
-      <span>LxOffice Document</span>
+    <div class="page-break-header flex justify-between items-center text-[10px] text-slate-400 select-none pt-2 border-b border-dashed border-slate-200">
+      <span class="truncate max-w-[60%]">${headerText || 'Header'}</span>
+      <span class="text-slate-400">Page ${pageIndex + 1}</span>
     </div>
   `;
 
@@ -155,14 +163,31 @@ export const AutoPageBreak = Extension.create({
               oldPositions.every((p, i) => p === newBreakPositions[i]);
 
             if (!same) {
+              const totalPages = newBreakPositions.length + 1;
+              const headerText = computedStyle?.getPropertyValue('--page-header-text')?.replace(/^"|"$/g, '') || '';
+              const footerText = computedStyle?.getPropertyValue('--page-footer-text')?.replace(/^"|"$/g, '') || '';
               const decos = DecorationSet.create(
                 doc,
-                newBreakPositions.map((p) =>
-                  Decoration.widget(p, () => createAutoPageBreakElement(marginTop, marginBottom), {
-                    side: -1,
-                    key: `auto-pb-${p}`,
-                  })
-                )
+                newBreakPositions.map((p, idx) => {
+                  const pageNum = idx + 1;
+                  return Decoration.widget(
+                    p,
+                    () =>
+                      createAutoPageBreakElement(
+                        marginTop,
+                        marginBottom,
+                        pageNum,
+                        totalPages,
+                        headerText,
+                        footerText,
+                        `Page ${pageNum}`
+                      ),
+                    {
+                      side: -1,
+                      key: `auto-pb-${p}`,
+                    }
+                  );
+                })
               );
 
               const tr = editorView.state.tr.setMeta(autoPageBreakPluginKey, {

@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { EditorContent, Editor } from '@tiptap/react';
-import { PageSetup, ViewMode } from '../../types';
+import { PageSetup, ViewMode, HeaderFooterConfig } from '../../types';
 import { pageDimensions } from '../../pageGeometry';
 import { ShapeType, renderShapeSvg } from '../../extensions/ShapeExtension';
 import { autoPageBreakPluginKey } from '../../extensions/AutoPageBreakPlugin';
@@ -12,6 +12,11 @@ interface DocumentCanvasProps {
   zoom: number;
   drawingShape?: ShapeType | null;
   onFinishDrawShape?: () => void;
+  documentTitle?: string;
+  isEditingHeaderFooter?: boolean;
+  onStartEditHeaderFooter?: (section?: 'header' | 'footer') => void;
+  onCloseHeaderFooter?: () => void;
+  onUpdatePageSetup?: (updates: Partial<PageSetup>) => void;
 }
 
 export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
@@ -21,6 +26,11 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
   zoom,
   drawingShape = null,
   onFinishDrawShape,
+  documentTitle = '',
+  isEditingHeaderFooter = false,
+  onStartEditHeaderFooter,
+  onCloseHeaderFooter,
+  onUpdatePageSetup,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -137,6 +147,37 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
   const totalBreaks = pageBreakCount + autoBreakCount;
   const totalSheetsMinHeight = (totalBreaks + 1) * baseHeight + totalBreaks * 36;
 
+  const totalSheets = totalBreaks + 1;
+  const hf = pageSetup.headerFooter || {};
+
+  const updateHf = (updates: Partial<HeaderFooterConfig>) => {
+    if (onUpdatePageSetup) {
+      onUpdatePageSetup({
+        headerFooter: {
+          ...hf,
+          ...updates,
+        },
+      });
+    }
+  };
+
+  const formatPageNum = (pageNum: number) => {
+    if (hf.showPageNumber === false) return '';
+    const fmt = hf.pageNumberFormat || 'number';
+    if (fmt === 'page_of_pages') return `Page ${pageNum} of ${totalSheets}`;
+    return `${pageNum}`;
+  };
+
+  const headerLeftText = hf.headerLeft || '';
+  const headerCenterText = hf.headerCenter || '';
+  const headerRightText = hf.pageNumberPosition === 'top-right' ? formatPageNum(1) : (hf.headerRight || '');
+
+  const footerLeftText = hf.footerLeft || '';
+  const footerCenterText = hf.pageNumberPosition === 'bottom-center' ? formatPageNum(totalSheets) : (hf.footerCenter || '');
+  const footerRightText = (hf.pageNumberPosition === undefined || hf.pageNumberPosition === 'bottom-right')
+    ? formatPageNum(totalSheets)
+    : (hf.footerRight || '');
+
   return (
     <div
       ref={containerRef}
@@ -144,7 +185,11 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
       onClick={(e) => {
         // If clicking in the gray area, focus editor at end
         if (e.target === containerRef.current && editor && !drawingShape) {
-          editor.commands.focus('end');
+          if (isEditingHeaderFooter) {
+            onCloseHeaderFooter?.();
+          } else {
+            editor.commands.focus('end');
+          }
         }
       }}
     >
@@ -174,47 +219,136 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
               '--page-margin-bottom': `${pageSetup.margins.bottom}px`,
               '--page-base-height': `${baseHeight}px`,
               '--page-usable-height': `${baseHeight - pageSetup.margins.top - pageSetup.margins.bottom}px`,
+              '--page-header-text': `"${headerLeftText || headerCenterText || documentTitle || ''}"`,
+              '--page-footer-text': `"${footerLeftText || ''}"`,
             } as React.CSSProperties
           }
           className="bg-white word-page border border-[#d4d4d4] rounded-[1px] relative text-[#242424] cursor-text transition-all"
         >
-          {/* Subtle Word Header Indicator for Sheet 1 */}
-          <div
-            style={{
-              top: `${Math.max(12, pageSetup.margins.top - 28)}px`,
-              left: `${pageSetup.margins.left}px`,
-              right: `${pageSetup.margins.right}px`,
-            }}
-            className="absolute text-[10px] text-slate-300 hover:text-slate-500 transition-colors flex justify-between select-none cursor-pointer border-b border-dashed border-slate-200 pb-0.5"
-            title="Double click to edit Header"
-          >
-            <span>Header</span>
-            <span>LxOffice Document</span>
-          </div>
+          {/* Header Area */}
+          {isEditingHeaderFooter ? (
+            <div
+              style={{
+                top: `${Math.max(8, hf.headerDistance ?? 36)}px`,
+                left: `${pageSetup.margins.left}px`,
+                right: `${pageSetup.margins.right}px`,
+              }}
+              className="absolute z-20 border-2 border-dashed border-[#185abd] bg-blue-50/40 rounded p-1.5 flex flex-col space-y-1 shadow-sm"
+            >
+              <div className="flex items-center justify-between text-[10px] text-[#185abd] font-bold uppercase tracking-wider border-b border-blue-200 pb-0.5 select-none">
+                <span>Header — Section 1</span>
+                <span className="text-[9px] text-slate-400 font-normal">Esc or click body to close</span>
+              </div>
+              <div className="flex items-center justify-between space-x-2">
+                <input
+                  type="text"
+                  value={hf.headerLeft || ''}
+                  placeholder="Header (Left)..."
+                  onChange={(e) => updateHf({ headerLeft: e.target.value })}
+                  className="text-xs bg-white/80 border border-slate-200 rounded px-2 py-0.5 w-1/3 focus:outline-none focus:ring-1 focus:ring-[#185abd] text-left font-normal text-slate-800"
+                />
+                <input
+                  type="text"
+                  value={hf.headerCenter || ''}
+                  placeholder="Header (Center)..."
+                  onChange={(e) => updateHf({ headerCenter: e.target.value })}
+                  className="text-xs bg-white/80 border border-slate-200 rounded px-2 py-0.5 w-1/3 focus:outline-none focus:ring-1 focus:ring-[#185abd] text-center font-normal text-slate-800"
+                />
+                <input
+                  type="text"
+                  value={hf.headerRight || ''}
+                  placeholder="Header (Right)..."
+                  onChange={(e) => updateHf({ headerRight: e.target.value })}
+                  className="text-xs bg-white/80 border border-slate-200 rounded px-2 py-0.5 w-1/3 focus:outline-none focus:ring-1 focus:ring-[#185abd] text-right font-normal text-slate-800"
+                />
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                top: `${Math.max(8, hf.headerDistance ?? 36)}px`,
+                left: `${pageSetup.margins.left}px`,
+                right: `${pageSetup.margins.right}px`,
+              }}
+              onDoubleClick={() => onStartEditHeaderFooter?.('header')}
+              className="absolute text-[10px] text-slate-400 hover:text-slate-600 transition-colors flex justify-between items-center select-none cursor-pointer border-b border-dashed border-slate-200 pb-0.5 group"
+              title="Double-click to edit Header"
+            >
+              <span className="truncate max-w-[33%]">{headerLeftText || <span className="text-slate-300 group-hover:text-slate-400">Header</span>}</span>
+              <span className="truncate max-w-[33%] text-center">{headerCenterText}</span>
+              <span className="truncate max-w-[33%] text-right font-medium">{headerRightText || (documentTitle ? <span className="text-slate-300 group-hover:text-slate-400">{documentTitle}</span> : '')}</span>
+            </div>
+          )}
 
           {/* Core TipTap / ProseMirror Content */}
           <div
+            onClick={() => {
+              if (isEditingHeaderFooter) {
+                onCloseHeaderFooter?.();
+              }
+            }}
             style={{
               minHeight: `${Math.max(200, baseHeight - pageSetup.margins.top - pageSetup.margins.bottom)}px`,
             }}
-            className="outline-none"
+            className={`outline-none transition-opacity ${isEditingHeaderFooter ? 'opacity-60 cursor-default' : 'opacity-100'}`}
           >
             <EditorContent editor={editor} />
           </div>
 
-          {/* Subtle Word Footer Indicator for Final Sheet */}
-          <div
-            style={{
-              bottom: `${Math.max(12, pageSetup.margins.bottom - 28)}px`,
-              left: `${pageSetup.margins.left}px`,
-              right: `${pageSetup.margins.right}px`,
-            }}
-            className="absolute text-[10px] text-slate-300 hover:text-slate-500 transition-colors flex justify-between select-none cursor-pointer border-t border-dashed border-slate-200 pt-0.5"
-            title="Double click to edit Footer"
-          >
-            <span>Footer</span>
-            <span>LxOffice Document</span>
-          </div>
+          {/* Footer Area */}
+          {isEditingHeaderFooter ? (
+            <div
+              style={{
+                bottom: `${Math.max(8, hf.footerDistance ?? 36)}px`,
+                left: `${pageSetup.margins.left}px`,
+                right: `${pageSetup.margins.right}px`,
+              }}
+              className="absolute z-20 border-2 border-dashed border-[#185abd] bg-blue-50/40 rounded p-1.5 flex flex-col space-y-1 shadow-sm"
+            >
+              <div className="flex items-center justify-between text-[10px] text-[#185abd] font-bold uppercase tracking-wider border-b border-blue-200 pb-0.5 select-none">
+                <span>Footer — Section 1</span>
+                <span className="text-[9px] text-slate-400 font-normal">Esc or click body to close</span>
+              </div>
+              <div className="flex items-center justify-between space-x-2">
+                <input
+                  type="text"
+                  value={hf.footerLeft || ''}
+                  placeholder="Footer (Left)..."
+                  onChange={(e) => updateHf({ footerLeft: e.target.value })}
+                  className="text-xs bg-white/80 border border-slate-200 rounded px-2 py-0.5 w-1/3 focus:outline-none focus:ring-1 focus:ring-[#185abd] text-left font-normal text-slate-800"
+                />
+                <input
+                  type="text"
+                  value={hf.footerCenter || ''}
+                  placeholder={hf.pageNumberPosition === 'bottom-center' ? formatPageNum(totalSheets) : "Footer (Center)..."}
+                  onChange={(e) => updateHf({ footerCenter: e.target.value })}
+                  className="text-xs bg-white/80 border border-slate-200 rounded px-2 py-0.5 w-1/3 focus:outline-none focus:ring-1 focus:ring-[#185abd] text-center font-normal text-slate-800"
+                />
+                <input
+                  type="text"
+                  value={hf.footerRight || ''}
+                  placeholder={(hf.pageNumberPosition === undefined || hf.pageNumberPosition === 'bottom-right') ? formatPageNum(totalSheets) : "Footer (Right)..."}
+                  onChange={(e) => updateHf({ footerRight: e.target.value })}
+                  className="text-xs bg-white/80 border border-slate-200 rounded px-2 py-0.5 w-1/3 focus:outline-none focus:ring-1 focus:ring-[#185abd] text-right font-normal text-slate-800"
+                />
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                bottom: `${Math.max(8, hf.footerDistance ?? 36)}px`,
+                left: `${pageSetup.margins.left}px`,
+                right: `${pageSetup.margins.right}px`,
+              }}
+              onDoubleClick={() => onStartEditHeaderFooter?.('footer')}
+              className="absolute text-[10px] text-slate-400 hover:text-slate-600 transition-colors flex justify-between items-center select-none cursor-pointer border-t border-dashed border-slate-200 pt-0.5 group"
+              title="Double-click to edit Footer"
+            >
+              <span className="truncate max-w-[33%]">{footerLeftText || <span className="text-slate-300 group-hover:text-slate-400">Footer</span>}</span>
+              <span className="truncate max-w-[33%] text-center">{footerCenterText}</span>
+              <span className="truncate max-w-[33%] text-right font-medium text-slate-600">{footerRightText}</span>
+            </div>
+          )}
 
           {/* Interactive Shape Drawing Overlay */}
           {drawingShape && (

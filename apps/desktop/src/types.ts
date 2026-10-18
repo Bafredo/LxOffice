@@ -14,6 +14,21 @@ export interface DocumentMetadata {
   filePath?: string;
 }
 
+export interface HeaderFooterConfig {
+  headerLeft?: string;
+  headerCenter?: string;
+  headerRight?: string;
+  footerLeft?: string;
+  footerCenter?: string;
+  footerRight?: string;
+  showPageNumber?: boolean;
+  pageNumberFormat?: 'number' | 'page_of_pages' | 'bold_number';
+  pageNumberPosition?: 'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-right';
+  differentFirstPage?: boolean;
+  headerDistance?: number; // px from paper top edge
+  footerDistance?: number; // px from paper bottom edge
+}
+
 export interface PageSetup {
   paperSize: 'a4' | 'letter' | 'legal';
   orientation: 'portrait' | 'landscape';
@@ -23,4 +38,5 @@ export interface PageSetup {
     left: number;
     right: number;
   };
+  headerFooter?: HeaderFooterConfig;
 }

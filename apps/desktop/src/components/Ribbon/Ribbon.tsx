@@ -7,6 +7,7 @@ import { LayoutTab } from './LayoutTab';
 import { ViewTab } from './ViewTab';
 import { PictureFormatTab } from './PictureFormatTab';
 import { ShapeFormatTab } from './ShapeFormatTab';
+import { HeaderFooterTab } from './HeaderFooterTab';
 import { SpecRibbonTab } from './SpecCommands';
 import { SpecCommand } from '../../specCatalog';
 import { RibbonTab, PageSetup, ViewMode } from '../../types';
@@ -27,6 +28,10 @@ interface RibbonProps {
   onBrowseCommands: (tab: RibbonTab, item?: SpecCommand) => void;
   onCommand: (id: CommandId) => void;
   onStartDrawShape?: (shapeType: any) => void;
+  isEditingHeaderFooter?: boolean;
+  onCloseHeaderFooter?: () => void;
+  onEditHeaderFooter?: (section?: 'header' | 'footer') => void;
+  documentTitle?: string;
 }
 
 export const Ribbon: React.FC<RibbonProps> = ({
@@ -43,6 +48,10 @@ export const Ribbon: React.FC<RibbonProps> = ({
   onBrowseCommands,
   onCommand,
   onStartDrawShape,
+  isEditingHeaderFooter,
+  onCloseHeaderFooter,
+  onEditHeaderFooter,
+  documentTitle,
 }) => {
   const [activeTab, setActiveTab] = useState<RibbonTab>('home');
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -87,6 +96,13 @@ export const Ribbon: React.FC<RibbonProps> = ({
       editor.off('transaction', updateContext);
     };
   }, [editor]);
+
+  useEffect(() => {
+    if (isEditingHeaderFooter) {
+      setActiveTab('header-footer');
+      if (isCollapsed) setIsCollapsed(false);
+    }
+  }, [isEditingHeaderFooter, isCollapsed]);
 
   const tabs: { id: RibbonTab; label: string }[] = [
     { id: 'home', label: 'Home' },
@@ -181,7 +197,19 @@ export const Ribbon: React.FC<RibbonProps> = ({
               Picture Format
             </button>
           )}
-          {activeContextualTab && !['shape-format', 'picture-format'].includes(activeContextualTab.id) && (
+          {(isEditingHeaderFooter || activeTab === 'header-footer') && (
+            <button
+              onClick={() => setActiveTab('header-footer')}
+              className={`px-2.5 py-1.5 text-xs border-t-2 border-indigo-600 whitespace-nowrap shrink-0 font-medium ${
+                activeTab === 'header-footer'
+                  ? 'bg-white text-indigo-700 font-semibold shadow-sm'
+                  : 'text-indigo-700 hover:bg-indigo-50'
+              }`}
+            >
+              Header & Footer
+            </button>
+          )}
+          {activeContextualTab && !['shape-format', 'picture-format', 'header-footer'].includes(activeContextualTab.id) && (
             <button
               onClick={() => setActiveTab(activeContextualTab.id)}
               className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 bg-white text-purple-800 font-semibold"
@@ -223,7 +251,13 @@ export const Ribbon: React.FC<RibbonProps> = ({
       {!isCollapsed && (
         <div>
           {activeTab === 'home' && <HomeTab editor={editor} onCommand={onCommand} />}
-          {activeTab === 'insert' && <InsertTab editor={editor} onStartDrawShape={onStartDrawShape} />}
+          {activeTab === 'insert' && (
+            <InsertTab
+              editor={editor}
+              onStartDrawShape={onStartDrawShape}
+              onEditHeaderFooter={onEditHeaderFooter}
+            />
+          )}
           {activeTab === 'layout' && (
             <LayoutTab pageSetup={pageSetup} onUpdatePageSetup={onUpdatePageSetup} />
           )}
@@ -239,7 +273,15 @@ export const Ribbon: React.FC<RibbonProps> = ({
           )}
           {activeTab === 'picture-format' && <PictureFormatTab editor={editor} />}
           {activeTab === 'shape-format' && <ShapeFormatTab editor={editor} />}
-          {!['home', 'insert', 'layout', 'view', 'picture-format', 'shape-format'].includes(activeTab) && (
+          {activeTab === 'header-footer' && (
+            <HeaderFooterTab
+              pageSetup={pageSetup}
+              documentTitle={documentTitle || 'Document'}
+              onUpdatePageSetup={onUpdatePageSetup}
+              onCloseHeaderFooter={onCloseHeaderFooter || (() => setActiveTab('home'))}
+            />
+          )}
+          {!['home', 'insert', 'layout', 'view', 'picture-format', 'shape-format', 'header-footer'].includes(activeTab) && (
             <SpecRibbonTab tab={activeTab} onBrowse={(item) => onBrowseCommands(activeTab, item)} />
           )}
         </div>
