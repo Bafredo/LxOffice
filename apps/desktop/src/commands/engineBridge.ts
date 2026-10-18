@@ -135,3 +135,26 @@ export const invokeReplaceDocument = async (
     new_content: newContent,
   };
 };
+
+export const invokeExportDocx = async (content: string, title = 'Document'): Promise<Uint8Array> => {
+  if (isTauri()) {
+    try {
+      const bytes = await invoke<number[]>('export_docx', { content, title });
+      return new Uint8Array(bytes);
+    } catch (err) {
+      console.warn('Native DOCX export failed, fallback to html blob:', err);
+    }
+  }
+  return new TextEncoder().encode(content);
+};
+
+export const invokeImportDocx = async (bytes: Uint8Array): Promise<string> => {
+  if (isTauri()) {
+    try {
+      return await invoke<string>('import_docx', { bytes: Array.from(bytes) });
+    } catch (err) {
+      console.warn('Native DOCX import failed, fallback to text decoder:', err);
+    }
+  }
+  return new TextDecoder().decode(bytes);
+};

@@ -40,6 +40,16 @@ fn replace_document_text(
     )
 }
 
+#[tauri::command]
+fn export_docx(content: String, title: String) -> Result<Vec<u8>, String> {
+    engine::io::docx::html_to_docx(&content, &title)
+}
+
+#[tauri::command]
+fn import_docx(bytes: Vec<u8>) -> Result<String, String> {
+    engine::io::docx::docx_to_html(&bytes)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -49,6 +59,8 @@ pub fn run() {
             calculate_document_stats,
             search_document,
             replace_document_text,
+            export_docx,
+            import_docx,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

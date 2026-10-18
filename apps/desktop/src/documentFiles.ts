@@ -1,5 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
-import { fileNameFromPath, NativeDocument, parseDocument, serializeDocument } from './documentFormat';
+import { defaultPageSetup, fileNameFromPath, NativeDocument, parseDocument, serializeDocument, titleFromPath } from './documentFormat';
+import { invokeExportDocx, invokeImportDocx } from './commands/engineBridge';
 
 export interface OpenedDocument {
   document: NativeDocument;
@@ -9,7 +10,7 @@ export interface OpenedDocument {
 const chooseBrowserFile = () => new Promise<File | null>((resolve) => {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.osdoc,.json,.txt,.html,.htm';
+  input.accept = '.docx,.osdoc,.json,.txt,.html,.htm';
   input.onchange = () => resolve(input.files?.[0] || null);
   input.oncancel = () => resolve(null);
   input.click();
@@ -18,30 +19,99 @@ const chooseBrowserFile = () => new Promise<File | null>((resolve) => {
 export const openDocumentFile = async (): Promise<OpenedDocument | null> => {
   if (isTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog');
-    const { readTextFile } = await import('@tauri-apps/plugin-fs');
-    const path = await open({ multiple: false, directory: false, filters: [{ name: 'LxOffice and text documents', extensions: ['osdoc', 'json', 'txt', 'html', 'htm'] }] });
+    const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
+    const path = await open({
+      multiple: false,
+      directory: false,
+      filters: [
+        { name: 'Word Documents & All Formats', extensions: ['docx', 'osdoc', 'json', 'txt', 'html', 'htm'] },
+        { name: 'Microsoft Word Document (*.docx)', extensions: ['docx'] },
+        { name: 'LxOffice Document (*.osdoc)', extensions: ['osdoc'] },
+      ],
+    });
     if (!path || Array.isArray(path)) return null;
+
+    if (path.toLowerCase().endsWith('.docx')) {
+      const bytes = await readFile(path);
+      const htmlContent = await invokeImportDocx(bytes);
+      const doc: NativeDocument = {
+        version: 1,
+        title: titleFromPath(path),
+        content: htmlContent,
+        pageSetup: defaultPageSetup(),
+        savedAt: new Date().toISOString(),
+      };
+      return { path, document: doc };
+    }
+
     return { path, document: parseDocument(await readTextFile(path), fileNameFromPath(path)) };
   }
+
   const file = await chooseBrowserFile();
   if (!file) return null;
+
+  if (file.name.toLowerCase().endsWith('.docx')) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const htmlContent = await invokeImportDocx(bytes);
+    const doc: NativeDocument = {
+      version: 1,
+      title: titleFromPath(file.name),
+      content: htmlContent,
+      pageSetup: defaultPageSetup(),
+      savedAt: new Date().toISOString(),
+    };
+    return { document: doc };
+  }
+
   return { document: parseDocument(await file.text(), file.name) };
 };
 
-export const saveDocumentFile = async (documentData: NativeDocument, currentPath?: string, saveAs = false): Promise<string | null> => {
-  const payload = serializeDocument(documentData);
+export const saveDocumentFile = async (
+  documentData: NativeDocument,
+  currentPath?: string,
+  saveAs = false
+): Promise<string | null> => {
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
-    const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+    const { writeTextFile, writeFile } = await import('@tauri-apps/plugin-fs');
     const path = !saveAs && currentPath ? currentPath : await save({
-      defaultPath: `${documentData.title || 'Document'}.osdoc`,
-      filters: [{ name: 'LxOffice Document', extensions: ['osdoc'] }],
+      defaultPath: `${documentData.title || 'Document'}.docx`,
+      filters: [
+        { name: 'Microsoft Word Document (*.docx)', extensions: ['docx'] },
+        { name: 'LxOffice Document (*.osdoc)', extensions: ['osdoc'] },
+      ],
     });
     if (!path) return null;
+
+    if (path.toLowerCase().endsWith('.docx')) {
+      const docxBytes = await invokeExportDocx(documentData.content, documentData.title);
+      await writeFile(path, docxBytes);
+      return path;
+    }
+
+    const payload = serializeDocument(documentData);
     await writeTextFile(path, payload);
     return path;
   }
 
+  // Browser download fallback
+  const isDocx = (currentPath || '').toLowerCase().endsWith('.docx');
+  if (isDocx) {
+    const bytes = await invokeExportDocx(documentData.content, documentData.title);
+    const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${documentData.title || 'Document'}.docx`;
+      link.click();
+      return link.download;
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  const payload = serializeDocument(documentData);
   const blob = new Blob([payload], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   try {
@@ -54,4 +124,3 @@ export const saveDocumentFile = async (documentData: NativeDocument, currentPath
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 };
-
