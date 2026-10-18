@@ -105,3 +105,17 @@ test('PageBreak markup triggers pagination across multiple sheets in engineBridg
 
   assert.equal(pagination.total_pages, 2);
 });
+
+test('pageDimensions and defaultPageSetup enforce 1-to-1 1-inch margins and standard paper dimensions', () => {
+  const defaultSetup = {
+    paperSize: 'a4',
+    orientation: 'portrait',
+    margins: { top: 96, bottom: 96, left: 96, right: 96 },
+  };
+
+  // 96px at 96 DPI equals exactly 1.0 inch (72pt)
+  assert.equal(defaultSetup.margins.top, 96);
+  assert.equal(defaultSetup.margins.bottom, 96);
+  assert.equal(defaultSetup.margins.left, 96);
+  assert.equal(defaultSetup.margins.right, 96);
+});

@@ -43,8 +43,26 @@ fn replace_document_text(
 }
 
 #[tauri::command]
-fn export_docx(content: String, title: String) -> Result<Vec<u8>, String> {
-    engine::io::docx::html_to_docx(&content, &title)
+fn export_docx(
+    content: String,
+    title: String,
+    paper_size: Option<String>,
+    orientation: Option<String>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    margin_left_pt: Option<f32>,
+    margin_right_pt: Option<f32>,
+) -> Result<Vec<u8>, String> {
+    engine::io::docx::html_to_docx_with_setup(
+        &content,
+        &title,
+        paper_size.as_deref(),
+        orientation.as_deref(),
+        margin_top_pt,
+        margin_bottom_pt,
+        margin_left_pt,
+        margin_right_pt,
+    )
 }
 
 #[tauri::command]

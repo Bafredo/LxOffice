@@ -16,6 +16,21 @@ const chooseBrowserFile = () => new Promise<File | null>((resolve) => {
   input.click();
 });
 
+const extractPageSetupFromHtml = (htmlContent: string) => {
+  const setupMatch = htmlContent.match(/<div data-page-setup='([^']+)'/);
+  if (setupMatch) {
+    try {
+      const parsed = JSON.parse(setupMatch[1]);
+      return {
+        paperSize: parsed.paperSize || 'a4',
+        orientation: parsed.orientation || 'portrait',
+        margins: parsed.margins || defaultPageSetup().margins,
+      };
+    } catch {}
+  }
+  return defaultPageSetup();
+};
+
 export const openDocumentFile = async (): Promise<OpenedDocument | null> => {
   if (isTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog');
@@ -38,7 +53,7 @@ export const openDocumentFile = async (): Promise<OpenedDocument | null> => {
         version: 1,
         title: titleFromPath(path),
         content: htmlContent,
-        pageSetup: defaultPageSetup(),
+        pageSetup: extractPageSetupFromHtml(htmlContent),
         savedAt: new Date().toISOString(),
       };
       return { path, document: doc };
@@ -57,7 +72,7 @@ export const openDocumentFile = async (): Promise<OpenedDocument | null> => {
       version: 1,
       title: titleFromPath(file.name),
       content: htmlContent,
-      pageSetup: defaultPageSetup(),
+      pageSetup: extractPageSetupFromHtml(htmlContent),
       savedAt: new Date().toISOString(),
     };
     return { document: doc };
@@ -84,7 +99,7 @@ export const saveDocumentFile = async (
     if (!path) return null;
 
     if (path.toLowerCase().endsWith('.docx')) {
-      const docxBytes = await invokeExportDocx(documentData.content, documentData.title);
+      const docxBytes = await invokeExportDocx(documentData.content, documentData.title, documentData.pageSetup);
       await writeFile(path, docxBytes);
       return path;
     }
@@ -97,7 +112,7 @@ export const saveDocumentFile = async (
   // Browser download fallback
   const isDocx = (currentPath || '').toLowerCase().endsWith('.docx');
   if (isDocx) {
-    const bytes = await invokeExportDocx(documentData.content, documentData.title);
+    const bytes = await invokeExportDocx(documentData.content, documentData.title, documentData.pageSetup);
     const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     const url = URL.createObjectURL(blob);
     try {

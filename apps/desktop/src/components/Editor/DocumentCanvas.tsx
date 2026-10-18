@@ -123,6 +123,17 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
     onFinishDrawShape?.();
   };
 
+  // Count page breaks to enforce full multi-page minHeight (e.g. A4 remaining A4)
+  let pageBreakCount = 0;
+  if (editor) {
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'pageBreak') {
+        pageBreakCount++;
+      }
+    });
+  }
+  const totalSheetsMinHeight = (pageBreakCount + 1) * baseHeight + pageBreakCount * 36;
+
   return (
     <div
       ref={containerRef}
@@ -149,13 +160,17 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
           style={
             {
               width: `${baseWidth}px`,
-              minHeight: `${baseHeight}px`,
+              minHeight: `${totalSheetsMinHeight}px`,
               paddingTop: `${pageSetup.margins.top}px`,
               paddingBottom: `${pageSetup.margins.bottom}px`,
               paddingLeft: `${pageSetup.margins.left}px`,
               paddingRight: `${pageSetup.margins.right}px`,
               '--page-margin-left': `${pageSetup.margins.left}px`,
               '--page-margin-right': `${pageSetup.margins.right}px`,
+              '--page-margin-top': `${pageSetup.margins.top}px`,
+              '--page-margin-bottom': `${pageSetup.margins.bottom}px`,
+              '--page-base-height': `${baseHeight}px`,
+              '--page-usable-height': `${baseHeight - pageSetup.margins.top - pageSetup.margins.bottom}px`,
             } as React.CSSProperties
           }
           className="bg-white word-page border border-[#d4d4d4] rounded-[1px] relative text-[#242424] cursor-text transition-all"
@@ -175,7 +190,12 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
           </div>
 
           {/* Core TipTap / ProseMirror Content */}
-          <div className="min-h-[900px] outline-none">
+          <div
+            style={{
+              minHeight: `${Math.max(200, baseHeight - pageSetup.margins.top - pageSetup.margins.bottom)}px`,
+            }}
+            className="outline-none"
+          >
             <EditorContent editor={editor} />
           </div>
 

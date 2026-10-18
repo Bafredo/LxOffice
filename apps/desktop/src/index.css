@@ -173,10 +173,13 @@ html[data-drawing-shape] .tiptap * {
 
 .page-break-sheet-bottom {
   background: #ffffff;
-  padding-top: 28px;
   padding-bottom: 8px;
   border-bottom: 1px solid #d4d4d4;
   box-shadow: 0 4px 8px -2px rgba(0, 0, 0, 0.08);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .page-break-gap {

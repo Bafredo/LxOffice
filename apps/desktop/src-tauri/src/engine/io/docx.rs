@@ -2,7 +2,20 @@ use std::io::{Cursor, Read, Write};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
-pub fn html_to_docx(html: &str, _title: &str) -> Result<Vec<u8>, String> {
+pub fn html_to_docx(html: &str, title: &str) -> Result<Vec<u8>, String> {
+    html_to_docx_with_setup(html, title, None, None, None, None, None, None)
+}
+
+pub fn html_to_docx_with_setup(
+    html: &str,
+    _title: &str,
+    paper_size: Option<&str>,
+    orientation: Option<&str>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    margin_left_pt: Option<f32>,
+    margin_right_pt: Option<f32>,
+) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     {
         let mut zip = ZipWriter::new(Cursor::new(&mut buf));
@@ -120,15 +133,35 @@ pub fn html_to_docx(html: &str, _title: &str) -> Result<Vec<u8>, String> {
             doc_xml.push_str("    </w:p>\n");
         }
 
-        // Add default section properties (A4 with 1 inch margins: 1440 twips)
-        doc_xml.push_str(
+        // Calculate 1-to-1 page size and margins in Word twips (1 pt = 20 twips; 1 inch = 1440 twips)
+        let ps = paper_size.unwrap_or("a4").to_lowercase();
+        let (mut page_w, mut page_h) = match ps.as_str() {
+            "letter" => (12240u32, 15840u32),
+            "legal" => (12240u32, 20160u32),
+            _ => (11906u32, 16838u32), // A4 default
+        };
+
+        let is_landscape = orientation.map(|o| o.eq_ignore_ascii_case("landscape")).unwrap_or(false);
+        if is_landscape {
+            std::mem::swap(&mut page_w, &mut page_h);
+        }
+
+        let top_twips = (margin_top_pt.unwrap_or(72.0) * 20.0).round() as u32;
+        let bottom_twips = (margin_bottom_pt.unwrap_or(72.0) * 20.0).round() as u32;
+        let left_twips = (margin_left_pt.unwrap_or(72.0) * 20.0).round() as u32;
+        let right_twips = (margin_right_pt.unwrap_or(72.0) * 20.0).round() as u32;
+
+        let orient_attr = if is_landscape { " w:orient=\"landscape\"" } else { "" };
+
+        doc_xml.push_str(&format!(
             r#"    <w:sectPr>
-      <w:pgSz w:w="11906" w:h="16838"/>
-      <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>
+      <w:pgSz w:w="{}" w:h="{}"{}/>
+      <w:pgMar w:top="{}" w:right="{}" w:bottom="{}" w:left="{}" w:header="720" w:footer="720" w:gutter="0"/>
     </w:sectPr>
   </w:body>
 </w:document>"#,
-        );
+            page_w, page_h, orient_attr, top_twips, right_twips, bottom_twips, left_twips
+        ));
 
         zip.write_all(doc_xml.as_bytes())
             .map_err(|e| e.to_string())?;
@@ -136,6 +169,13 @@ pub fn html_to_docx(html: &str, _title: &str) -> Result<Vec<u8>, String> {
     }
 
     Ok(buf)
+}
+
+fn extract_xml_attr(chunk: &str, attr: &str) -> Option<u32> {
+    let key = format!("{}=\"", attr);
+    let start = chunk.find(&key)? + key.len();
+    let end = chunk[start..].find('"')? + start;
+    chunk[start..end].parse().ok()
 }
 
 pub fn docx_to_html(bytes: &[u8]) -> Result<String, String> {
@@ -151,16 +191,61 @@ pub fn docx_to_html(bytes: &[u8]) -> Result<String, String> {
         .read_to_string(&mut xml_content)
         .map_err(|e| e.to_string())?;
 
+    // Check for section properties: 1-to-1 paper size and margins from Word
+    let mut page_setup_meta = String::new();
+    if let Some(sect_start) = xml_content.find("<w:sectPr") {
+        let sect_chunk = &xml_content[sect_start..];
+        let mut paper_size = "a4";
+        let mut orientation = "portrait";
+        let mut top_px = 96u32;
+        let mut bottom_px = 96u32;
+        let mut left_px = 96u32;
+        let mut right_px = 96u32;
+
+        if let Some(pg_sz_start) = sect_chunk.find("<w:pgSz") {
+            let pg_sz = &sect_chunk[pg_sz_start..pg_sz_start + 140.min(sect_chunk.len() - pg_sz_start)];
+            let w = extract_xml_attr(pg_sz, "w:w").unwrap_or(11906);
+            let h = extract_xml_attr(pg_sz, "w:h").unwrap_or(16838);
+            if pg_sz.contains("w:orient=\"landscape\"") || w > h {
+                orientation = "landscape";
+            }
+            let max_dim = if w > h { w } else { h };
+            if (max_dim as i32 - 15840).abs() < 700 {
+                paper_size = "letter";
+            } else if (max_dim as i32 - 20160).abs() < 700 {
+                paper_size = "legal";
+            } else {
+                paper_size = "a4";
+            }
+        }
+
+        if let Some(pg_mar_start) = sect_chunk.find("<w:pgMar") {
+            let pg_mar = &sect_chunk[pg_mar_start..pg_mar_start + 160.min(sect_chunk.len() - pg_mar_start)];
+            if let Some(t) = extract_xml_attr(pg_mar, "w:top") {
+                top_px = ((t as f32 / 1440.0) * 96.0).round() as u32;
+            }
+            if let Some(b) = extract_xml_attr(pg_mar, "w:bottom") {
+                bottom_px = ((b as f32 / 1440.0) * 96.0).round() as u32;
+            }
+            if let Some(l) = extract_xml_attr(pg_mar, "w:left") {
+                left_px = ((l as f32 / 1440.0) * 96.0).round() as u32;
+            }
+            if let Some(r) = extract_xml_attr(pg_mar, "w:right") {
+                right_px = ((r as f32 / 1440.0) * 96.0).round() as u32;
+            }
+        }
+
+        page_setup_meta = format!(
+            "<div data-page-setup='{{\"paperSize\":\"{}\",\"orientation\":\"{}\",\"margins\":{{\"top\":{},\"bottom\":{},\"left\":{},\"right\":{}}}}}' style=\"display:none;\"></div>\n",
+            paper_size, orientation, top_px, bottom_px, left_px, right_px
+        );
+    }
+
     // Parse OpenXML document into HTML paragraphs
     let mut html = String::new();
 
     for p_chunk in xml_content.split("<w:p") {
         if !p_chunk.contains("</w:p>") {
-            continue;
-        }
-
-        if p_chunk.contains("w:type=\"page\"") || p_chunk.contains("page-break") {
-            html.push_str("<div data-type=\"page-break\" class=\"page-break-node\"></div>\n");
             continue;
         }
 
@@ -183,6 +268,16 @@ pub fn docx_to_html(bytes: &[u8]) -> Result<String, String> {
         let mut p_text = String::new();
         for r_chunk in p_chunk.split("<w:r") {
             if !r_chunk.contains("</w:r>") {
+                continue;
+            }
+
+            // If run contains page break, flush current paragraph and insert page break
+            if r_chunk.contains("w:type=\"page\"") {
+                if !p_text.is_empty() {
+                    html.push_str(&format!("<{}>{}</{}>\n", tag, p_text, tag));
+                    p_text.clear();
+                }
+                html.push_str("<div data-type=\"page-break\" class=\"page-break-node\"></div>\n");
                 continue;
             }
 
@@ -224,7 +319,13 @@ pub fn docx_to_html(bytes: &[u8]) -> Result<String, String> {
 
         if !p_text.is_empty() {
             html.push_str(&format!("<{}>{}</{}>\n", tag, p_text, tag));
+        } else if p_chunk.contains("w:type=\"page\"") || p_chunk.contains("page-break") {
+            html.push_str("<div data-type=\"page-break\" class=\"page-break-node\"></div>\n");
         }
+    }
+
+    if !page_setup_meta.is_empty() {
+        html.insert_str(0, &page_setup_meta);
     }
 
     if html.is_empty() {
@@ -250,7 +351,13 @@ struct DocxParagraph {
 
 fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
     let mut paragraphs = Vec::new();
-    let normalized = html.replace("<br>", "\n").replace("<br/>", "\n");
+    let normalized = html
+        .replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("</div>", "</p>")
+        .replace("</h1>", "</p>")
+        .replace("</h2>", "</p>")
+        .replace("</h3>", "</p>");
 
     for block in normalized.split("</p>") {
         let trimmed = block.trim();
@@ -333,5 +440,28 @@ mod tests {
         assert!(output_html.contains("Hello"));
         assert!(output_html.contains("world from"));
         assert!(output_html.contains("Rust"));
+    }
+
+    #[test]
+    fn test_docx_with_page_setup_and_breaks() {
+        let input_html = "<p>First page content</p><div data-type=\"page-break\" class=\"page-break-node\"></div><p>Second page content</p>";
+        let docx_bytes = html_to_docx_with_setup(
+            input_html,
+            "MultiPage",
+            Some("letter"),
+            Some("portrait"),
+            Some(72.0),
+            Some(72.0),
+            Some(72.0),
+            Some(72.0),
+        ).unwrap();
+        assert!(!docx_bytes.is_empty());
+
+        let output_html = docx_to_html(&docx_bytes).unwrap();
+        assert!(output_html.contains("First page content"));
+        assert!(output_html.contains("page-break"));
+        assert!(output_html.contains("Second page content"));
+        assert!(output_html.contains("letter"));
+        assert!(output_html.contains("96"));
     }
 }

@@ -1,4 +1,5 @@
 import { isTauri, invoke } from '@tauri-apps/api/core';
+import type { PageSetup } from '../types';
 
 export interface DocumentStats {
   words: number;
@@ -136,10 +137,23 @@ export const invokeReplaceDocument = async (
   };
 };
 
-export const invokeExportDocx = async (content: string, title = 'Document'): Promise<Uint8Array> => {
+export const invokeExportDocx = async (
+  content: string,
+  title = 'Document',
+  pageSetup?: PageSetup
+): Promise<Uint8Array> => {
   if (isTauri()) {
     try {
-      const bytes = await invoke<number[]>('export_docx', { content, title });
+      const bytes = await invoke<number[]>('export_docx', {
+        content,
+        title,
+        paperSize: pageSetup?.paperSize || 'a4',
+        orientation: pageSetup?.orientation || 'portrait',
+        marginTopPt: pageSetup?.margins ? pageSetup.margins.top * 0.75 : 72,
+        marginBottomPt: pageSetup?.margins ? pageSetup.margins.bottom * 0.75 : 72,
+        marginLeftPt: pageSetup?.margins ? pageSetup.margins.left * 0.75 : 72,
+        marginRightPt: pageSetup?.margins ? pageSetup.margins.right * 0.75 : 72,
+      });
       return new Uint8Array(bytes);
     } catch (err) {
       console.warn('Native DOCX export failed, fallback to html blob:', err);

@@ -46,9 +46,9 @@ export const PageBreakExtension = Node.create({
       dom.setAttribute('data-type', 'page-break');
       dom.setAttribute('contenteditable', 'false');
 
-      // 1. Bottom margin of the finished sheet (with footer)
+      // 1. Bottom margin and spacer of the finished sheet (with footer)
       const sheetBottom = document.createElement('div');
-      sheetBottom.className = 'page-break-sheet-bottom';
+      sheetBottom.className = 'page-break-sheet-bottom flex flex-col justify-end';
       sheetBottom.innerHTML = `
         <div class="page-break-footer flex justify-between text-[10px] text-slate-400 select-none px-4 pb-2 border-t border-dashed border-slate-200">
           <span>Footer</span>
@@ -83,7 +83,7 @@ export const PageBreakExtension = Node.create({
 
       // 3. Top margin of the new sheet (with header)
       const sheetTop = document.createElement('div');
-      sheetTop.className = 'page-break-sheet-top';
+      sheetTop.className = 'page-break-sheet-top flex flex-col justify-start';
       sheetTop.innerHTML = `
         <div class="page-break-header flex justify-between text-[10px] text-slate-400 select-none px-4 pt-2 border-b border-dashed border-slate-200">
           <span>Header</span>
@@ -95,6 +95,60 @@ export const PageBreakExtension = Node.create({
       dom.appendChild(deskGap);
       dom.appendChild(sheetTop);
 
+      // Dynamically calculate and enforce full sheet height (e.g. A4 remaining height)
+      const updateSpacer = () => {
+        if (!dom.parentElement) return;
+
+        const wordPage = dom.closest('.word-page') as HTMLElement | null;
+        const computedStyle = wordPage ? window.getComputedStyle(wordPage) : null;
+
+        const baseHeight = computedStyle
+          ? parseFloat(computedStyle.getPropertyValue('--page-base-height')) || 1123
+          : 1123;
+        const marginTop = computedStyle
+          ? parseFloat(computedStyle.getPropertyValue('--page-margin-top')) || 96
+          : 96;
+        const marginBottom = computedStyle
+          ? parseFloat(computedStyle.getPropertyValue('--page-margin-bottom')) || 96
+          : 96;
+
+        const usableHeight = Math.max(100, baseHeight - marginTop - marginBottom);
+
+        // Find previous page break in the parent container
+        const siblings = Array.from(dom.parentElement.children);
+        const myIndex = siblings.indexOf(dom);
+        let prevBottom = 0;
+
+        for (let i = myIndex - 1; i >= 0; i--) {
+          const el = siblings[i] as HTMLElement;
+          if (el.getAttribute('data-type') === 'page-break') {
+            prevBottom = el.offsetTop + el.offsetHeight;
+            break;
+          }
+        }
+
+        const contentTop = prevBottom;
+        const contentHeight = Math.max(0, dom.offsetTop - contentTop);
+        const remaining = Math.max(0, usableHeight - contentHeight);
+
+        sheetBottom.style.minHeight = `${Math.round(remaining + marginBottom)}px`;
+        sheetTop.style.height = `${Math.round(marginTop)}px`;
+      };
+
+      // Measure layout on next frame once DOM is rendered
+      let rafId = window.requestAnimationFrame(updateSpacer);
+
+      // Also observe resize of editor content
+      let resizeObserver: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          updateSpacer();
+        });
+        if (dom.parentElement) {
+          resizeObserver.observe(dom.parentElement);
+        }
+      }
+
       return {
         dom,
         selectNode: () => {
@@ -105,7 +159,14 @@ export const PageBreakExtension = Node.create({
           dom.classList.remove('is-selected');
           badge.classList.remove('ring-2', 'ring-[#185abd]', 'border-[#185abd]', 'text-[#185abd]');
         },
-        destroy: () => {},
+        update: () => {
+          window.requestAnimationFrame(updateSpacer);
+          return true;
+        },
+        destroy: () => {
+          window.cancelAnimationFrame(rafId);
+          resizeObserver?.disconnect();
+        },
       };
     };
   },
