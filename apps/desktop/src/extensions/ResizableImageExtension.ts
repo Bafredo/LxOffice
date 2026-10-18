@@ -87,6 +87,8 @@ export const ResizableImageExtension = Node.create({
     return {
       src: {
         default: null,
+        parseHTML: (el) => el.getAttribute('data-src') || el.getAttribute('src') || el.querySelector('img')?.getAttribute('src') || null,
+        renderHTML: (attrs) => ({ 'data-src': attrs.src }),
       },
       alt: {
         default: null,
@@ -168,34 +170,37 @@ export const ResizableImageExtension = Node.create({
   },
 
   parseHTML() {
+    const parseAttrsFromEl = (el: HTMLElement) => {
+      const img = el.tagName.toLowerCase() === 'img' ? el : el.querySelector('img');
+      return {
+        src: el.getAttribute('data-src') || img?.getAttribute('src') || el.getAttribute('src') || '',
+        alt: img?.getAttribute('alt') || el.getAttribute('alt') || '',
+        title: img?.getAttribute('title') || el.getAttribute('title') || '',
+        width: Number(el.getAttribute('data-width') || img?.getAttribute('data-width') || img?.getAttribute('width')) || 260,
+        height: Number(el.getAttribute('data-height') || img?.getAttribute('data-height') || img?.getAttribute('height')) || 180,
+        wrap: (el.getAttribute('data-wrap') as any) || 'square',
+        borderWidth: Number(el.getAttribute('data-border-width')) || 0,
+        borderColor: el.getAttribute('data-border-color') || '#185abd',
+        borderStyle: (el.getAttribute('data-border-style') as any) || 'solid',
+        borderRadius: Number(el.getAttribute('data-border-radius')) || 0,
+        shadow: el.getAttribute('data-shadow') === 'true',
+        brightness: Number(el.getAttribute('data-brightness')) || 100,
+        contrast: Number(el.getAttribute('data-contrast')) || 100,
+        grayscale: Number(el.getAttribute('data-grayscale')) || 0,
+        sepia: Number(el.getAttribute('data-sepia')) || 0,
+        blur: Number(el.getAttribute('data-blur')) || 0,
+        opacity: Number(el.getAttribute('data-opacity')) || 100,
+      };
+    };
+
     return [
       {
-        tag: 'img[src]',
-        getAttrs: (dom) => {
-          const el = dom as HTMLElement;
-          return {
-            src: el.getAttribute('src'),
-            alt: el.getAttribute('alt'),
-            title: el.getAttribute('title'),
-            width: Number(el.getAttribute('data-width') || el.getAttribute('width')) || 260,
-            height: Number(el.getAttribute('data-height') || el.getAttribute('height')) || 180,
-            wrap: el.getAttribute('data-wrap') || 'square',
-            borderWidth: Number(el.getAttribute('data-border-width')) || 0,
-            borderColor: el.getAttribute('data-border-color') || '#185abd',
-            borderStyle: el.getAttribute('data-border-style') || 'solid',
-            borderRadius: Number(el.getAttribute('data-border-radius')) || 0,
-            shadow: el.getAttribute('data-shadow') === 'true',
-            brightness: Number(el.getAttribute('data-brightness')) || 100,
-            contrast: Number(el.getAttribute('data-contrast')) || 100,
-            grayscale: Number(el.getAttribute('data-grayscale')) || 0,
-            sepia: Number(el.getAttribute('data-sepia')) || 0,
-            blur: Number(el.getAttribute('data-blur')) || 0,
-            opacity: Number(el.getAttribute('data-opacity')) || 100,
-          };
-        },
+        tag: 'span[data-type="image"]',
+        getAttrs: (dom) => parseAttrsFromEl(dom as HTMLElement),
       },
       {
-        tag: 'span[data-type="image"]',
+        tag: 'img[src]',
+        getAttrs: (dom) => parseAttrsFromEl(dom as HTMLElement),
       },
     ];
   },
@@ -213,12 +218,13 @@ export const ResizableImageExtension = Node.create({
     const filter = computeImageFilterStyle(attrs);
     const border = attrs.borderWidth > 0 ? `${attrs.borderWidth}px ${attrs.borderStyle || 'solid'} ${attrs.borderColor || '#185abd'}` : 'none';
     const shadow = attrs.shadow ? '0 6px 14px rgba(0,0,0,0.2)' : 'none';
-    const effectiveSrc = getBlobUrlForDataUrl(attrs.src);
+    const effectiveSrc = attrs.src;
 
     return [
       'span',
       mergeAttributes(HTMLAttributes, {
         'data-type': 'image',
+        'data-src': attrs.src,
         'data-wrap': wrap,
         class: `word-image-inline relative align-middle select-none wrap-${wrap}`,
         style: `width: ${attrs.width}px; height: ${attrs.height}px; ${wrapStyle}`,

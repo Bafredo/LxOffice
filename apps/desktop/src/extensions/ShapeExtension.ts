@@ -82,7 +82,7 @@ declare module '@tiptap/core' {
 export const renderShapeSvg = (
   attrs: Partial<ShapeAttributes>,
   uniqueId = 'shape',
-  options?: { fastWireframe?: boolean }
+  options?: { fastWireframe?: boolean; useDataUrl?: boolean }
 ): string => {
   const {
     shapeType = 'rectangle',
@@ -164,8 +164,8 @@ export const renderShapeSvg = (
     effectiveFill = `url(#${gradId})`;
   } else if (fillType === 'picture' && imageFillUrl) {
     const patId = `pat-${uniqueId}`;
-    // Pipeline optimization: use in-memory blob URL to prevent megabytes of base64 strings in SVG DOM
-    const effectiveImgHref = getBlobUrlForDataUrl(imageFillUrl);
+    // Use raw data URL during serialization, and in-memory blob URL during active UI interaction
+    const effectiveImgHref = options?.useDataUrl ? imageFillUrl : getBlobUrlForDataUrl(imageFillUrl);
     defsXml = `
       <pattern id="${patId}" patternUnits="userSpaceOnUse" width="100%" height="100%" viewBox="0 0 100 100">
         <image href="${effectiveImgHref}" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice" />
@@ -370,7 +370,7 @@ export const ShapeExtension = Node.create({
           preserveAspectRatio: 'none',
           'data-shape-type': attrs.shapeType,
           style: 'overflow: visible; display: block;',
-          innerHTML: renderShapeSvg(attrs, uniqueId),
+          innerHTML: renderShapeSvg(attrs, uniqueId, { useDataUrl: true }),
         },
       ],
     ];

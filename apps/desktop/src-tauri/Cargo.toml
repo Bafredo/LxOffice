@@ -22,3 +22,4 @@ regex = "1.10"
 rayon = "1.10"
 quick-xml = { version = "0.37", features = ["serialize"] }
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+base64 = "0.22"

@@ -70,10 +70,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     <header
       data-tauri-drag-region
       onDoubleClick={handleMaximize}
-      className="app-titlebar h-9 bg-[#185abd] text-white flex items-center justify-between select-none px-2 text-xs relative z-30 cursor-default"
+      className="app-titlebar h-9 bg-[#185abd] text-white flex items-center justify-between select-none px-2 text-xs relative z-30 cursor-default whitespace-nowrap overflow-hidden"
     >
       {/* Left: Quick Access Toolbar */}
-      <div className="flex items-center space-x-1" data-tauri-drag-region="false">
+      <div className="flex items-center space-x-1 shrink-0" data-tauri-drag-region="false">
         <div
           data-tauri-drag-region
           className="flex items-center px-2 py-1 font-semibold text-white/95 mr-1 text-[13px] tracking-wide cursor-default"
@@ -121,33 +121,38 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       {/* Center: Search / Tell me & Document Title */}
       <div
         data-tauri-drag-region
-        className="flex items-center space-x-4 max-w-xl w-full justify-center flex-1 h-full cursor-default"
+        className="flex items-center space-x-3 max-w-3xl min-w-0 justify-center flex-1 h-full cursor-default mx-2 overflow-hidden"
       >
         <div
           data-tauri-drag-region
-          className="flex items-center space-x-1.5 text-[13px] font-normal cursor-default px-2 py-0.5 rounded"
+          className="flex items-center space-x-1.5 text-[13px] font-normal cursor-default px-2 py-0.5 rounded min-w-0 whitespace-nowrap overflow-hidden shrink"
         >
-          <span className="font-semibold">{title}</span>
-          <span className="text-white/70">- LxOffice Word</span>
-          <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded text-white/90 ml-1">
+          <span
+            className="font-semibold truncate max-w-[180px] sm:max-w-[260px] md:max-w-[380px] lg:max-w-[480px] inline-block whitespace-nowrap overflow-hidden text-ellipsis"
+            title={title}
+          >
+            {title}
+          </span>
+          <span className="text-white/70 whitespace-nowrap shrink-0">- LxOffice Word</span>
+          <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded text-white/90 ml-1 whitespace-nowrap shrink-0 inline-flex items-center font-medium">
             {isSaved ? (hasFilePath ? 'Saved to this PC' : 'Not saved') : 'Unsaved changes'}
           </span>
         </div>
 
         {/* Search / Tell Me Bar */}
-        <div className="relative hidden md:flex items-center" data-tauri-drag-region="false">
+        <div className="relative hidden lg:flex items-center shrink-0" data-tauri-drag-region="false">
           <Search className="w-3.5 h-3.5 absolute left-2.5 text-slate-500 pointer-events-none" />
           <input
             type="text"
             placeholder="Search (Alt+Q)"
             onFocus={onSearchFocus}
-            className="w-56 h-6 pl-8 pr-3 text-xs bg-white text-slate-800 rounded-md placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-300 shadow-sm"
+            className="w-48 xl:w-56 h-6 pl-8 pr-3 text-xs bg-white text-slate-800 rounded-md placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-300 shadow-sm"
           />
         </div>
       </div>
 
       {/* Right: Window Controls */}
-      <div className="flex items-center -mr-2 h-full" data-tauri-drag-region="false">
+      <div className="flex items-center -mr-2 h-full shrink-0" data-tauri-drag-region="false">
         <button
           onClick={handleMinimize}
           title="Minimize"
