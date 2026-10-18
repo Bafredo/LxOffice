@@ -146,6 +146,7 @@
 }
 .app-ribbon .ribbon-panel > div { flex-grow: 0; }
 .ribbon-style-more { display: none; }
+html[data-format-painter="active"] .tiptap { cursor: copy; }
 
 @container (max-width: 1550px) {
   .ribbon-spec-group { flex: 0 0 125px; min-width: 125px; max-width: none; }

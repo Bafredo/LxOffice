@@ -34,6 +34,7 @@ import { CommandId } from '../../commands/registry';
 import { HomeCommandId, homeCommandById, homeUnavailableReason } from '../../commands/homeCatalog';
 import { copyEditorSelection, pasteEditor } from '../../commands/clipboard';
 import { ClipboardPane } from './ClipboardPane';
+import { startFormatPainter } from '../../commands/formatPainter';
 
 const paletteColors = ['#000000', '#404040', '#737373', '#a6a6a6', '#ffffff', '#c00000', '#e46c0a', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
 
@@ -51,16 +52,20 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const [stylesMenuOpen, setStylesMenuOpen] = useState(false);
   const [pasteMenuOpen, setPasteMenuOpen] = useState(false);
   const [clipboardPaneOpen, setClipboardPaneOpen] = useState(false);
-  const [pendingCommand, setPendingCommand] = useState<{ id: HomeCommandId; action?: () => unknown; trigger: HTMLElement | null; error?: string } | null>(null);
+  const [painterActive, setPainterActive] = useState(false);
+  const stopPainter = useRef<(() => void) | null>(null);
+  const [pendingCommand, setPendingCommand] = useState<{ id: HomeCommandId; action?: (repeat?: boolean) => unknown; trigger: HTMLElement | null; error?: string } | null>(null);
   const textColorTrigger = useRef<HTMLButtonElement>(null);
   const highlightTrigger = useRef<HTMLButtonElement>(null);
   const stylesTrigger = useRef<HTMLButtonElement>(null);
   const pasteTrigger = useRef<HTMLButtonElement>(null);
 
-  const inspect = (id: HomeCommandId, action?: () => unknown, trigger: HTMLElement | null = null) => {
+  const inspect = (id: HomeCommandId, action?: (repeat?: boolean) => unknown, trigger: HTMLElement | null = null) => {
     setPendingCommand({ id, action, trigger });
   };
-  const showInfo = (id: HomeCommandId, action?: () => unknown) => (event: React.MouseEvent<HTMLButtonElement>) => inspect(id, action, event.currentTarget);
+  const showInfo = (id: HomeCommandId, action?: (repeat?: boolean) => unknown) => (event: React.MouseEvent<HTMLButtonElement>) => inspect(id, action, event.currentTarget);
+
+  useEffect(() => () => { stopPainter.current?.(); }, [editor]);
 
   useEffect(() => {
     if (!editor) return;
@@ -147,9 +152,13 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
               <span>Copy</span>
             </button>
             <button
-              onClick={showInfo('format-painter')}
+              onClick={showInfo('format-painter', (repeat) => {
+                stopPainter.current?.();
+                stopPainter.current = startFormatPainter(editor, () => { stopPainter.current = null; setPainterActive(false); }, !!repeat);
+                setPainterActive(true);
+              })}
               title="Format Painter (Ctrl+Shift+C)"
-              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+              className={`flex items-center space-x-1.5 px-2 py-0.5 rounded text-[11px] ${painterActive ? 'bg-[#c7e0f4] text-[#185abd]' : 'hover:bg-[#edebe9]'}`}
             >
               <Paintbrush className="w-3.5 h-3.5 text-amber-600" />
               <span>Format Painter</span>
@@ -558,10 +567,10 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
       canApply={!!pendingCommand.action}
       returnFocusTo={pendingCommand.trigger}
       onClose={() => setPendingCommand(null)}
-      onApply={() => {
+      onApply={(repeat) => {
         if (unavailableReason || !pendingCommand.action) return;
         try {
-          const result = pendingCommand.action();
+          const result = pendingCommand.action(repeat);
           Promise.resolve(result).then(() => setPendingCommand(null)).catch((error: unknown) => setPendingCommand((current) => current ? { ...current, error: String(error) } : null));
         } catch (error) {
           setPendingCommand((current) => current ? { ...current, error: String(error) } : null);

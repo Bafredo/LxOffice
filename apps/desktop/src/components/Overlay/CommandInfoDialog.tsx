@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { HomeCommandDefinition } from '../../commands/homeCatalog';
 import { OverlayPortal, overlayLayers } from './Overlay';
@@ -7,13 +7,14 @@ interface CommandInfoDialogProps {
   command: HomeCommandDefinition;
   unavailableReason: string | null;
   canApply: boolean;
-  onApply: () => void;
+  onApply: (repeat: boolean) => void;
   onClose: () => void;
   returnFocusTo: HTMLElement | null;
 }
 
 export const CommandInfoDialog: React.FC<CommandInfoDialogProps> = ({ command, unavailableReason, canApply, onApply, onClose, returnFocusTo }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [repeat, setRepeat] = useState(false);
   useEffect(() => {
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -39,11 +40,12 @@ export const CommandInfoDialog: React.FC<CommandInfoDialogProps> = ({ command, u
           <button onClick={close} aria-label="Close command details" className="rounded p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button>
         </div>
         <p className="mt-3 text-sm leading-6 text-slate-700">{command.description}</p>
+        {command.id === 'format-painter' && canApply && <label className="mt-3 flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={repeat} onChange={(event) => setRepeat(event.target.checked)} />Keep active for multiple selections</label>}
         {unavailableReason && <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-xs text-amber-900">{unavailableReason}</p>}
         {!canApply && !unavailableReason && <p className="mt-3 rounded bg-slate-50 px-3 py-2 text-xs text-slate-600">This command is planned for a later Home implementation step.</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={close} className="rounded border border-slate-300 px-4 py-1.5 text-sm hover:bg-slate-50">Close</button>
-          {canApply && <button onClick={onApply} disabled={!!unavailableReason} className="rounded bg-[#185abd] px-4 py-1.5 text-sm text-white hover:bg-[#104a9b] disabled:cursor-not-allowed disabled:opacity-50">Apply</button>}
+          {canApply && <button onClick={() => onApply(repeat)} disabled={!!unavailableReason} className="rounded bg-[#185abd] px-4 py-1.5 text-sm text-white hover:bg-[#104a9b] disabled:cursor-not-allowed disabled:opacity-50">Apply</button>}
         </div>
       </div>
     </div>
