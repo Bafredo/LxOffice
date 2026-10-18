@@ -1,11 +1,15 @@
-import React, { useState } from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronUp, ChevronDown, Search } from 'lucide-react';
 import { Editor } from '@tiptap/react';
 import { HomeTab } from './HomeTab';
 import { InsertTab } from './InsertTab';
 import { LayoutTab } from './LayoutTab';
 import { ViewTab } from './ViewTab';
+import { SpecRibbonTab } from './SpecCommands';
+import { SpecCommand } from '../../specCatalog';
 import { RibbonTab, PageSetup, ViewMode } from '../../types';
+import { AnchoredPopover } from '../Overlay/Overlay';
+import { CommandId } from '../../commands/registry';
 
 interface RibbonProps {
   editor: Editor | null;
@@ -18,6 +22,8 @@ interface RibbonProps {
   onToggleRuler: () => void;
   zoom: number;
   onChangeZoom: (zoom: number) => void;
+  onBrowseCommands: (tab: RibbonTab, item?: SpecCommand) => void;
+  onCommand: (id: CommandId) => void;
 }
 
 export const Ribbon: React.FC<RibbonProps> = ({
@@ -31,35 +37,91 @@ export const Ribbon: React.FC<RibbonProps> = ({
   onToggleRuler,
   zoom,
   onChangeZoom,
+  onBrowseCommands,
+  onCommand,
 }) => {
   const [activeTab, setActiveTab] = useState<RibbonTab>('home');
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [inTable, setInTable] = useState(false);
+  const [inPicture, setInPicture] = useState(false);
+  const [showContextual, setShowContextual] = useState(false);
+  const contextualTrigger = React.useRef<HTMLButtonElement>(null);
+  const ribbonRef = React.useRef<HTMLDivElement>(null);
+  const [ribbonWidth, setRibbonWidth] = useState(1280);
+
+  useEffect(() => {
+    const ribbon = ribbonRef.current;
+    if (!ribbon) return;
+    const observer = new ResizeObserver(([entry]) => setRibbonWidth(entry.contentRect.width));
+    observer.observe(ribbon);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!editor) return;
+    const updateContext = () => {
+      setInTable(editor.isActive('table'));
+      setInPicture(editor.isActive('image'));
+    };
+    updateContext();
+    editor.on('selectionUpdate', updateContext);
+    editor.on('transaction', updateContext);
+    return () => {
+      editor.off('selectionUpdate', updateContext);
+      editor.off('transaction', updateContext);
+    };
+  }, [editor]);
 
   const tabs: { id: RibbonTab; label: string }[] = [
     { id: 'home', label: 'Home' },
     { id: 'insert', label: 'Insert' },
+    { id: 'draw', label: 'Draw' },
+    { id: 'design', label: 'Design' },
     { id: 'layout', label: 'Layout' },
     { id: 'references', label: 'References' },
+    { id: 'mailings', label: 'Mailings' },
     { id: 'review', label: 'Review' },
     { id: 'view', label: 'View' },
     { id: 'help', label: 'Help' },
+    { id: 'developer', label: 'Developer' },
   ];
+  const contextualTabs: { id: RibbonTab; label: string }[] = [
+    { id: 'table-design', label: 'Table Design' },
+    { id: 'table-layout', label: 'Table Layout' },
+    { id: 'picture-format', label: 'Picture Format' },
+    { id: 'shape-format', label: 'Shape Format' },
+    { id: 'chart-design', label: 'Chart Design' },
+    { id: 'header-footer', label: 'Header & Footer' },
+    { id: 'equation-tools', label: 'Equation Tools' },
+  ];
+  const compact = ribbonWidth < 900;
+  const medium = ribbonWidth < 1120;
+  const primaryTabIds: RibbonTab[] = compact
+    ? ['home', 'insert', 'layout', 'review', 'view']
+    : medium
+      ? ['home', 'insert', 'design', 'layout', 'references', 'review', 'view']
+      : tabs.map((tab) => tab.id);
+  const visibleTabs = tabs.filter((tab) => primaryTabIds.includes(tab.id) || tab.id === activeTab);
+  const overflowTabs = tabs.filter((tab) => !visibleTabs.some((visible) => visible.id === tab.id));
+  const activeContextualTab = contextualTabs.find((tab) => tab.id === activeTab);
+  const showTableTabs = inTable && !compact;
+  const showPictureTab = inPicture && !compact;
 
   return (
-    <div className="flex flex-col bg-[#f3f2f1] border-b border-[#e5e5e5] select-none text-xs">
+    <div ref={ribbonRef} className="app-ribbon flex flex-col bg-[#f3f2f1] border-b border-[#e5e5e5] select-none text-xs">
       {/* Ribbon Tab Bar */}
       <div className="flex items-center justify-between px-2 pt-0.5 border-b border-[#e5e5e5]">
-        <div className="flex items-center space-x-0.5">
+        <div className="flex items-center space-x-0.5 min-w-0 flex-1 overflow-hidden">
           {/* File Tab Button (Special Word Blue) */}
           <button
             onClick={onOpenFileMenu}
-            className="px-3.5 py-1.5 bg-[#185abd] hover:bg-[#104a9b] text-white font-medium rounded-t-sm transition-colors text-xs tracking-wide mr-1"
+            className="px-3.5 py-1.5 bg-[#185abd] hover:bg-[#104a9b] text-white font-medium rounded-t-sm transition-colors text-xs tracking-wide mr-1 shrink-0"
           >
             File
           </button>
 
           {/* Regular Ribbon Tabs */}
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -68,7 +130,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
                   setActiveTab(tab.id);
                   if (isCollapsed) setIsCollapsed(false);
                 }}
-                className={`px-3 py-1.5 font-normal rounded-t-sm transition-all text-xs relative ${
+                className={`px-3 py-1.5 font-normal rounded-t-sm transition-all text-xs relative whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-[#fbfbfb] text-[#185abd] font-semibold border-t-2 border-t-[#185abd]'
                     : 'text-slate-700 hover:bg-[#edebe9] hover:text-slate-900'
@@ -78,8 +140,20 @@ export const Ribbon: React.FC<RibbonProps> = ({
               </button>
             );
           })}
+          {activeContextualTab && <button onClick={() => setActiveTab(activeContextualTab.id)} className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 bg-white text-purple-800 font-semibold">{activeContextualTab.label}</button>}
+          {showTableTabs && contextualTabs.slice(0, 2).filter((tab) => tab.id !== activeTab).map((tab) => <button key={tab.id} onClick={() => setActiveTab(tab.id)} className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 text-purple-700 hover:bg-purple-50">{tab.label}</button>)}
+          {showPictureTab && activeTab !== 'picture-format' && <button onClick={() => setActiveTab('picture-format')} className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 text-purple-700 hover:bg-purple-50">Picture Format</button>}
+          <div className="relative shrink-0">
+            <button ref={contextualTrigger} onClick={() => setShowContextual(!showContextual)} className="px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 whitespace-nowrap" aria-label={medium ? 'More ribbon tabs' : 'Contextual tabs'}>{medium ? 'More ▾' : 'Contextual ▾'}</button>
+            <AnchoredPopover anchor={contextualTrigger.current} open={showContextual} onClose={() => setShowContextual(false)} className="w-44 max-h-[70vh] overflow-y-auto py-1">
+              {overflowTabs.map((tab) => <button key={tab.id} onClick={() => { setActiveTab(tab.id); setShowContextual(false); if (isCollapsed) setIsCollapsed(false); }} className="block w-full text-left px-3 py-1.5 text-xs hover:bg-[#eaf2fc]">{tab.label}</button>)}
+              {overflowTabs.length > 0 && <div className="my-1 border-t border-[#e5e5e5]" />}
+              {contextualTabs.map((tab) => <button key={tab.id} onClick={() => { setActiveTab(tab.id); setShowContextual(false); }} className="block w-full text-left px-3 py-1.5 text-xs hover:bg-[#eaf2fc]">{tab.label}</button>)}
+            </AnchoredPopover>
+          </div>
         </div>
 
+        <button onClick={() => onBrowseCommands(activeTab)} title="Find commands" aria-label="Find commands" className="ml-2 mr-2 px-2 py-1 text-[#185abd] hover:bg-[#e5eefb] rounded text-xs whitespace-nowrap shrink-0">{compact ? <Search className="w-4 h-4" /> : 'Find commands'}</button>
         {/* Ribbon collapse toggle */}
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
@@ -93,7 +167,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
       {/* Ribbon Command Container */}
       {!isCollapsed && (
         <div>
-          {activeTab === 'home' && <HomeTab editor={editor} />}
+          {activeTab === 'home' && <HomeTab editor={editor} onCommand={onCommand} />}
           {activeTab === 'insert' && <InsertTab editor={editor} />}
           {activeTab === 'layout' && (
             <LayoutTab pageSetup={pageSetup} onUpdatePageSetup={onUpdatePageSetup} />
@@ -108,11 +182,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
               onChangeZoom={onChangeZoom}
             />
           )}
-          {(activeTab === 'references' || activeTab === 'review' || activeTab === 'help') && (
-            <div className="h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] flex items-center justify-center text-xs text-slate-500">
-              <span className="capitalize">{activeTab}</span> tools available in document editing mode.
-            </div>
-          )}
+          {!['home', 'insert', 'layout', 'view'].includes(activeTab) && <SpecRibbonTab tab={activeTab} onBrowse={(item) => onBrowseCommands(activeTab, item)} />}
         </div>
       )}
     </div>

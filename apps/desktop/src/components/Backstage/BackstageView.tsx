@@ -10,22 +10,23 @@ import {
   Download,
   Settings,
   FileText,
-  Clock,
-  Pin,
   FileSpreadsheet,
 } from 'lucide-react';
 import { DocumentMetadata } from '../../types';
+import { OverlayPortal, overlayLayers } from '../Overlay/Overlay';
+import { DocumentTemplate } from '../../templates';
 
 interface BackstageViewProps {
   isOpen: boolean;
   onClose: () => void;
   metadata: DocumentMetadata;
-  onNewDocument: () => void;
+  onNewDocument: (template?: DocumentTemplate) => boolean;
   onOpenDocument: () => void;
   onSaveDocument: () => void;
   onSaveAsDocument: () => void;
   onPrintDocument: () => void;
   onExportPdf: () => void;
+  onBrowseFileCommands: () => void;
 }
 
 export const BackstageView: React.FC<BackstageViewProps> = ({
@@ -38,13 +39,14 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
   onSaveAsDocument,
   onPrintDocument,
   onExportPdf,
+  onBrowseFileCommands,
 }) => {
   const [activeBackstageTab, setActiveBackstageTab] = useState<'home' | 'new' | 'open' | 'info' | 'saveas'>('home');
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-[#f3f2f1] text-[#242424] font-fluent select-none">
+    <OverlayPortal><div style={{ zIndex: overlayLayers.pane }} className="fixed inset-0 flex bg-[#f3f2f1] text-[#242424] font-fluent select-none">
       {/* Left Rail (Office Word Blue) */}
       <aside className="w-56 bg-[#104a9b] text-white flex flex-col justify-between py-4 shadow-xl">
         <div className="flex flex-col">
@@ -166,6 +168,10 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
             <Settings className="w-3.5 h-3.5" />
             <span>Options & About</span>
           </button>
+          <button onClick={onBrowseFileCommands} className="flex items-center space-x-3 px-3 py-2 text-left hover:bg-white/10 rounded transition-colors text-xs text-white/80">
+            <FileText className="w-3.5 h-3.5" />
+            <span>All file commands & formats</span>
+          </button>
         </div>
       </aside>
 
@@ -183,8 +189,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
                 {/* Blank Document */}
                 <div
                   onClick={() => {
-                    onNewDocument();
-                    onClose();
+                    if (onNewDocument('blank')) onClose();
                   }}
                   className="group cursor-pointer flex flex-col items-center"
                 >
@@ -197,8 +202,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
                 {/* Templates */}
                 <div
                   onClick={() => {
-                    onNewDocument();
-                    onClose();
+                    if (onNewDocument('report')) onClose();
                   }}
                   className="group cursor-pointer flex flex-col items-center"
                 >
@@ -216,8 +220,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
 
                 <div
                   onClick={() => {
-                    onNewDocument();
-                    onClose();
+                    if (onNewDocument('resume')) onClose();
                   }}
                   className="group cursor-pointer flex flex-col items-center"
                 >
@@ -239,8 +242,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
 
                 <div
                   onClick={() => {
-                    onNewDocument();
-                    onClose();
+                    if (onNewDocument('letter')) onClose();
                   }}
                   className="group cursor-pointer flex flex-col items-center"
                 >
@@ -257,9 +259,9 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
               </div>
             </div>
 
-            {/* Recent Documents */}
+            {/* Current Document */}
             <div>
-              <h2 className="text-base font-semibold text-slate-700 mb-4">Recent</h2>
+              <h2 className="text-base font-semibold text-slate-700 mb-4">Current document</h2>
               <div className="divide-y divide-slate-100 border-t border-slate-200">
                 <div
                   onClick={onClose}
@@ -272,37 +274,11 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
                         {metadata.title}
                       </div>
                       <div className="text-xs text-slate-400">
-                        {metadata.filePath || 'This PC / Documents / LxOffice'}
+                        {metadata.filePath || 'Not saved'}
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center space-x-4 text-xs text-slate-400">
-                    <span className="flex items-center">
-                      <Clock className="w-3.5 h-3.5 mr-1" /> Just now
-                    </span>
-                    <Pin className="w-3.5 h-3.5 hover:text-slate-600" />
-                  </div>
-                </div>
-
-                <div
-                  onClick={onClose}
-                  className="flex items-center justify-between py-3 px-2 hover:bg-slate-50 rounded cursor-pointer group"
-                >
-                  <div className="flex items-center space-x-3">
-                    <FileText className="w-5 h-5 text-[#185abd]" />
-                    <div>
-                      <div className="text-sm font-medium text-slate-800 group-hover:text-[#185abd]">
-                        Project Specification v1.docx
-                      </div>
-                      <div className="text-xs text-slate-400">This PC / Documents / Projects</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-4 text-xs text-slate-400">
-                    <span className="flex items-center">
-                      <Clock className="w-3.5 h-3.5 mr-1" /> Yesterday 18:42
-                    </span>
-                    <Pin className="w-3.5 h-3.5 hover:text-slate-600" />
-                  </div>
+                  <span className="text-xs text-slate-400">{metadata.lastModified.toLocaleDateString()}</span>
                 </div>
               </div>
             </div>
@@ -358,7 +334,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
               <dl className="space-y-3 text-xs">
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <dt className="text-slate-500">Size</dt>
-                  <dd className="font-medium text-slate-800">24.5 KB</dd>
+                  <dd className="font-medium text-slate-800">—</dd>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <dt className="text-slate-500">Pages</dt>
@@ -374,7 +350,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <dt className="text-slate-500">Total Editing Time</dt>
-                  <dd className="font-medium text-slate-800">14 Minutes</dd>
+                  <dd className="font-medium text-slate-800">—</dd>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <dt className="text-slate-500">Last Modified</dt>
@@ -389,6 +365,6 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
           </div>
         )}
       </main>
-    </div>
+    </div></OverlayPortal>
   );
 };

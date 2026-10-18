@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   FileText,
   FilePlus,
@@ -13,6 +13,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { Editor } from '@tiptap/react';
+import { AnchoredPopover } from '../Overlay/Overlay';
 
 interface InsertTabProps {
   editor: Editor | null;
@@ -22,6 +23,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverRows, setHoverRows] = useState(0);
   const [hoverCols, setHoverCols] = useState(0);
+  const tableTrigger = useRef<HTMLButtonElement>(null);
 
   if (!editor) return null;
 
@@ -31,10 +33,19 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
   };
 
   const insertImage = () => {
-    const url = prompt('Enter Image URL:');
-    if (url) {
-      editor.commands.insertContent(`<img src="${url}" alt="Inserted image" style="max-width: 100%; border-radius: 4px;" />`);
-    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') editor.chain().focus().setImage({ src: reader.result, alt: file.name }).run();
+      };
+      reader.readAsDataURL(file);
+    };
+    input.click();
   };
 
   const insertHorizontalRule = () => {
@@ -42,14 +53,14 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
   };
 
   return (
-    <div className="flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
+    <div className="ribbon-panel flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
       {/* 1. PAGES GROUP */}
       <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5]">
         <div className="flex items-center space-x-2 flex-1">
           <button
-            onClick={() => editor.chain().focus().insertContent('<p style="page-break-before: always;"></p><hr class="my-6 border-dashed" />').run()}
-            title="Page Break (Ctrl+Enter)"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
+            disabled
+            title="Page Break — planned"
+            className="flex flex-col items-center justify-center p-1.5 rounded h-[64px] w-[56px] opacity-45 cursor-not-allowed"
           >
             <div className="p-1 bg-blue-50 border border-blue-200 rounded">
               <FilePlus className="w-5 h-5 text-[#185abd]" />
@@ -67,6 +78,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
         <div className="flex items-center space-x-1 flex-1">
           <div className="relative">
             <button
+              ref={tableTrigger}
               onClick={() => setShowTablePicker(!showTablePicker)}
               title="Insert Table"
               className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
@@ -80,14 +92,13 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
             </button>
 
             {/* Interactive Grid Picker */}
-            {showTablePicker && (
-              <div className="absolute top-[70px] left-0 bg-white border border-slate-300 shadow-xl rounded p-3 z-50 w-52">
+            <AnchoredPopover anchor={tableTrigger.current} open={showTablePicker} onClose={() => setShowTablePicker(false)} className="p-3 w-64">
                 <div className="text-xs font-semibold text-slate-700 mb-2">
                   Insert Table {hoverRows > 0 ? `(${hoverRows}x${hoverCols})` : ''}
                 </div>
-                <div className="grid grid-cols-6 gap-1 mb-2">
-                  {Array.from({ length: 6 }).map((_, r) =>
-                    Array.from({ length: 6 }).map((_, c) => (
+                <div className="grid grid-cols-8 gap-1 mb-2">
+                  {Array.from({ length: 10 }).map((_, r) =>
+                    Array.from({ length: 8 }).map((_, c) => (
                       <div
                         key={`${r}-${c}`}
                         onMouseEnter={() => {
@@ -104,8 +115,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
                     ))
                   )}
                 </div>
-              </div>
-            )}
+            </AnchoredPopover>
           </div>
         </div>
         <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
@@ -128,11 +138,9 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
           </button>
 
           <button
-            onClick={() => {
-              editor.commands.insertContent('<div style="display: inline-block; width: 120px; height: 60px; background-color: #2b579a; color: white; border-radius: 4px; text-align: center; line-height: 60px; font-weight: bold; margin: 8px;">Shape</div>');
-            }}
-            title="Shapes"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
+            disabled
+            title="Shapes — planned"
+            className="flex flex-col items-center justify-center p-1.5 rounded h-[64px] w-[54px] opacity-45 cursor-not-allowed"
           >
             <div className="p-1 bg-amber-50 border border-amber-200 rounded">
               <Shapes className="w-5 h-5 text-amber-700" />
@@ -160,24 +168,24 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
       <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5]">
         <div className="flex flex-col space-y-1 flex-1 justify-center">
           <button
-            onClick={() => alert('Header: double-click the top margin of the page to edit headers.')}
-            className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded"
+            disabled title="Headers — planned"
+            className="flex items-center space-x-1.5 px-2 py-0.5 rounded opacity-45 cursor-not-allowed"
           >
             <FileText className="w-3.5 h-3.5 text-[#185abd]" />
             <span>Header</span>
           </button>
 
           <button
-            onClick={() => alert('Footer: double-click the bottom margin of the page to edit footers.')}
-            className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded"
+            disabled title="Footers — planned"
+            className="flex items-center space-x-1.5 px-2 py-0.5 rounded opacity-45 cursor-not-allowed"
           >
             <FileText className="w-3.5 h-3.5 text-slate-600" />
             <span>Footer</span>
           </button>
 
           <button
-            onClick={() => editor.commands.insertContent(' [Page 1] ')}
-            className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded"
+            disabled title="Page Number — planned"
+            className="flex items-center space-x-1.5 px-2 py-0.5 rounded opacity-45 cursor-not-allowed"
           >
             <Hash className="w-3.5 h-3.5 text-slate-600" />
             <span>Page Number</span>
@@ -192,11 +200,8 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
       <div className="flex flex-col justify-between items-center px-2 py-1">
         <div className="flex items-center space-x-2 flex-1">
           <button
-            onClick={() => {
-              editor.commands.insertContent('<div style="border: 1px solid #185abd; padding: 12px; margin: 12px 0; background-color: #f8faff; border-radius: 4px;"><strong>Text Box</strong><br>Type your text here...</div>');
-            }}
-            title="Text Box"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
+            disabled title="Text Box — planned"
+            className="flex flex-col items-center justify-center p-1.5 rounded h-[64px] w-[56px] opacity-45 cursor-not-allowed"
           >
             <div className="p-1 bg-slate-50 border border-slate-200 rounded">
               <Type className="w-5 h-5 text-slate-700" />

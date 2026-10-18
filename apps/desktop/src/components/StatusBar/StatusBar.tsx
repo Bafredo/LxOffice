@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   FileText,
@@ -9,12 +9,15 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { ViewMode } from '../../types';
+import { OverlayPortal, overlayLayers } from '../Overlay/Overlay';
 
 interface StatusBarProps {
   pageCount: number;
   currentPage: number;
   wordCount: number;
   characterCount: number;
+  characterCountNoSpaces: number;
+  paragraphCount: number;
   viewMode: ViewMode;
   onChangeViewMode: (mode: ViewMode) => void;
   zoom: number;
@@ -26,6 +29,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   currentPage,
   wordCount,
   characterCount,
+  characterCountNoSpaces,
+  paragraphCount,
   viewMode,
   onChangeViewMode,
   zoom,
@@ -33,8 +38,17 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 }) => {
   const [showStatsModal, setShowStatsModal] = useState(false);
 
+  useEffect(() => {
+    if (!showStatsModal) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowStatsModal(false);
+    };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [showStatsModal]);
+
   return (
-    <footer className="h-6 bg-[#f3f2f1] border-t border-[#d1d1d1] flex items-center justify-between px-3 select-none text-[11px] text-[#424242] z-20">
+    <footer className="app-statusbar h-6 bg-[#f3f2f1] border-t border-[#d1d1d1] flex items-center justify-between px-3 select-none text-[11px] text-[#424242] z-20">
       {/* Left side: Page, Word Count, Language */}
       <div className="flex items-center space-x-1 h-full">
         {/* Page indicator */}
@@ -142,7 +156,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       {/* Word Count Statistics Modal Dialog */}
       {showStatsModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+        <OverlayPortal><div style={{ zIndex: overlayLayers.dialog }} className="fixed inset-0 bg-black/40 flex items-center justify-center" role="dialog" aria-modal="true" aria-label="Word Count">
           <div className="bg-white rounded-md shadow-2xl border border-slate-300 w-80 p-5 text-xs text-slate-800">
             <h3 className="text-sm font-semibold text-slate-900 pb-2 border-b border-slate-200 mb-4">
               Word Count
@@ -158,7 +172,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Characters (no spaces):</span>
-                <span className="font-semibold">{Math.max(0, characterCount - wordCount)}</span>
+                <span className="font-semibold">{characterCountNoSpaces}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Characters (with spaces):</span>
@@ -166,11 +180,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Paragraphs:</span>
-                <span className="font-semibold">{Math.ceil(wordCount / 50) || 1}</span>
+                <span className="font-semibold">{paragraphCount}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-600">Lines:</span>
-                <span className="font-semibold">{Math.ceil(wordCount / 12) || 1}</span>
+                <span className="font-semibold">—</span>
               </div>
             </div>
             <div className="mt-6 flex justify-end">
@@ -182,7 +196,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div></OverlayPortal>
       )}
     </footer>
   );

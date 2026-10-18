@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
 import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -14,6 +15,8 @@ import TableHeader from '@tiptap/extension-table-header';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import Placeholder from '@tiptap/extension-placeholder';
+import ImageExtension from '@tiptap/extension-image';
+import { FontSize } from './extensions/FontSize';
 
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon/Ribbon';
@@ -21,61 +24,29 @@ import { HorizontalRuler } from './components/Ruler/HorizontalRuler';
 import { DocumentCanvas } from './components/Editor/DocumentCanvas';
 import { StatusBar } from './components/StatusBar/StatusBar';
 import { BackstageView } from './components/Backstage/BackstageView';
-import { PageSetup, ViewMode, DocumentMetadata } from './types';
+import { PageSetup, ViewMode, DocumentMetadata, RibbonTab } from './types';
+import { CommandBrowser } from './components/Ribbon/SpecCommands';
+import { SpecCommand } from './specCatalog';
+import { openDocumentFile, saveDocumentFile } from './documentFiles';
+import { defaultPageSetup, titleFromPath } from './documentFormat';
+import { commandIdForSpec, executeCommand, CommandId } from './commands/registry';
+import { DocumentTemplate, templates } from './templates';
+import { pageDimensions } from './pageGeometry';
+import { documentStatistics } from './documentStats';
 
-const INITIAL_CONTENT = `
-<h1>Welcome to LxOffice Word</h1>
-<p>An open-source, offline-first word processor engineered with an authentic Microsoft Word interface and desktop experience.</p>
-
-<h2>Key Features & Capabilities</h2>
-<p>LxOffice Word gives you full creative control over your documents without cloud subscriptions or online logins:</p>
-
-<ul>
-  <li><strong>Full Microsoft Word Ribbon:</strong> Home, Insert, Layout, and View tabs with complete formatting toolbars.</li>
-  <li><strong>Authentic Page Layout:</strong> True-to-scale A4 and Letter canvas with real margins, page headers, footers, and interactive rulers.</li>
-  <li><strong>Rich Text & Typography:</strong> Full font family picker, font sizes, colors, highlighting, subscript/superscript, and line alignment.</li>
-  <li><strong>Tables & Objects:</strong> Insert and edit styled tables, shapes, dividers, and illustrations.</li>
-  <li><strong>Backstage View:</strong> Complete File menu with document properties, recent files, template gallery, and quick export.</li>
-</ul>
-
-<h2>Project Roadmap Table</h2>
-<table>
-  <tbody>
-    <tr>
-      <th>Milestone</th>
-      <th>Application</th>
-      <th>Target Capabilities</th>
-      <th>Status</th>
-    </tr>
-    <tr>
-      <td><strong>v0.1.0</strong></td>
-      <td>LxOffice Word</td>
-      <td>Desktop MVP, ProseMirror editing, .osdoc serialization, formatting</td>
-      <td><strong>Active</strong></td>
-    </tr>
-    <tr>
-      <td><strong>v0.2.0</strong></td>
-      <td>LxOffice Excel</td>
-      <td>Spreadsheet engine, formulas, charts, multi-sheet workbooks</td>
-      <td>Planned</td>
-    </tr>
-    <tr>
-      <td><strong>v0.3.0</strong></td>
-      <td>LxOffice PowerPoint</td>
-      <td>Slide design, animations, presentation canvas, templates</td>
-      <td>Planned</td>
-    </tr>
-  </tbody>
-</table>
-
-<p>You can immediately start editing this text, change fonts, apply headings, or click <strong>File</strong> to test the Word Backstage view.</p>
-`;
+const INITIAL_CONTENT = '<p></p>';
 
 export const App: React.FC = () => {
   const [isBackstageOpen, setIsBackstageOpen] = useState(false);
   const [showRuler, setShowRuler] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('print');
   const [zoom, setZoom] = useState(100);
+  const [commandBrowserOpen, setCommandBrowserOpen] = useState(false);
+  const [commandTab, setCommandTab] = useState<RibbonTab>('home');
+  const [commandSelection, setCommandSelection] = useState<SpecCommand | null>(null);
+  const saveInProgress = useRef(false);
+  const dirtyRef = useRef(false);
+  const documentCounter = useRef(1);
 
   const [metadata, setMetadata] = useState<DocumentMetadata>({
     title: 'Document1',
@@ -83,19 +54,12 @@ export const App: React.FC = () => {
     pageCount: 1,
     wordCount: 0,
     characterCount: 0,
+    characterCountNoSpaces: 0,
+    paragraphCount: 1,
     lastModified: new Date(),
   });
 
-  const [pageSetup, setPageSetup] = useState<PageSetup>({
-    paperSize: 'a4',
-    orientation: 'portrait',
-    margins: {
-      top: 96,
-      bottom: 96,
-      left: 96,
-      right: 96,
-    },
-  });
+  const [pageSetup, setPageSetup] = useState<PageSetup>(defaultPageSetup);
 
   // TipTap / ProseMirror instance
   const editor = useEditor({
@@ -113,6 +77,7 @@ export const App: React.FC = () => {
       TextStyle,
       Color,
       FontFamily,
+      FontSize,
       Highlight.configure({ multicolor: true }),
       Table.configure({
         resizable: true,
@@ -125,35 +90,63 @@ export const App: React.FC = () => {
       Placeholder.configure({
         placeholder: 'Start writing or press "/" for commands...',
       }),
+      ImageExtension.configure({ allowBase64: true }),
     ],
     content: INITIAL_CONTENT,
     onUpdate: ({ editor: ed }) => {
-      const text = ed.getText();
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      const chars = text.length;
-
+      dirtyRef.current = true;
       setMetadata((prev) => ({
         ...prev,
         saved: false,
-        wordCount: words,
-        characterCount: chars,
+        ...documentStatistics(ed),
         lastModified: new Date(),
       }));
     },
   });
 
+  useEffect(() => { editor?.setEditable(viewMode !== 'read'); }, [editor, viewMode]);
+
   // Calculate initial word count on mount
   useEffect(() => {
     if (editor) {
-      const text = editor.getText();
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
       setMetadata((prev) => ({
         ...prev,
-        wordCount: words,
-        characterCount: text.length,
+        ...documentStatistics(editor),
       }));
     }
   }, [editor]);
+
+  useEffect(() => { dirtyRef.current = !metadata.saved; }, [metadata.saved]);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      const appWindow = getCurrentWindow();
+      const stop = await appWindow.onCloseRequested((event) => {
+        if (!dirtyRef.current) return;
+        event.preventDefault();
+        if (window.confirm('Discard your unsaved changes and close LxOffice?')) {
+          dirtyRef.current = false;
+          void appWindow.close();
+        }
+      });
+      if (active) unlisten = stop;
+      else stop();
+    });
+    return () => { active = false; unlisten?.(); };
+  }, []);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -161,7 +154,7 @@ export const App: React.FC = () => {
       // Ctrl+S: Save
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        handleSave();
+        void handleSave();
       }
       // Ctrl+P: Print
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
@@ -172,105 +165,77 @@ export const App: React.FC = () => {
       if (e.key === 'Escape' && isBackstageOpen) {
         setIsBackstageOpen(false);
       }
+      if (e.key === 'Escape') setCommandBrowserOpen(false);
+      if (e.altKey && e.key.toLowerCase() === 'q') {
+        e.preventDefault();
+        setCommandBrowserOpen(true);
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isBackstageOpen, editor]);
+  }, [isBackstageOpen, editor, metadata, pageSetup]);
 
-  const handleSave = () => {
-    if (!editor) return;
+  const handleSave = async (saveAs = false): Promise<boolean> => {
+    if (!editor || saveInProgress.current) return false;
+    saveInProgress.current = true;
     const content = editor.getHTML();
     const docData = {
+      version: 1 as const,
       title: metadata.title,
       pageSetup,
       content,
       savedAt: new Date().toISOString(),
     };
-
-    // Save to localStorage as quick local persistence
-    localStorage.setItem(`lxoffice_doc_${metadata.title}`, JSON.stringify(docData));
-
-    // Offer instant download of .osdoc native format
-    const blob = new Blob([JSON.stringify(docData, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${metadata.title}.osdoc`;
-    a.click();
-    URL.revokeObjectURL(url);
-
-    setMetadata((prev) => ({ ...prev, saved: true }));
+    try {
+      const path = await saveDocumentFile(docData, metadata.filePath, saveAs);
+      if (!path) return false;
+      const saved = editor.getHTML() === content;
+      dirtyRef.current = !saved;
+      setMetadata((prev) => ({ ...prev, title: titleFromPath(path), filePath: isTauri() ? path : undefined, saved }));
+      return true;
+    } catch (error) {
+      alert(`Could not save the document: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    } finally {
+      saveInProgress.current = false;
+    }
   };
 
   const handleSaveAs = () => {
-    const newTitle = prompt('Save Document As:', metadata.title);
-    if (newTitle) {
-      setMetadata((prev) => ({ ...prev, title: newTitle }));
-      setTimeout(handleSave, 100);
-    }
+    void handleSave(true);
   };
 
-  const handleNewDocument = () => {
-    if (editor) {
-      editor.commands.setContent('<h1>New Document</h1><p>Start typing here...</p>');
+  const handleNewDocument = (template: DocumentTemplate = 'blank'): boolean => {
+    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and create a new document?'))) return false;
+    documentCounter.current += 1;
+    editor.commands.setContent(templates[template].content);
+    dirtyRef.current = true;
+    setPageSetup(defaultPageSetup());
+    setMetadata({ title: template === 'blank' ? `Document${documentCounter.current}` : templates[template].title, saved: false, pageCount: 1, ...documentStatistics(editor), lastModified: new Date() });
+    return true;
+  };
+
+  const handleOpenDocument = async () => {
+    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open another document?'))) return;
+    try {
+      const opened = await openDocumentFile();
+      if (!opened) return;
+      editor.commands.setContent(opened.document.content);
+      dirtyRef.current = false;
+      setPageSetup(opened.document.pageSetup);
       setMetadata({
-        title: 'Document' + Math.floor(Math.random() * 100 + 1),
+        title: opened.document.title,
         saved: true,
         pageCount: 1,
-        wordCount: 5,
-        characterCount: 30,
-        lastModified: new Date(),
+        ...documentStatistics(editor),
+        lastModified: new Date(opened.document.savedAt),
+        filePath: opened.path,
       });
+      setIsBackstageOpen(false);
+    } catch (error) {
+      alert(`Could not open the document: ${error instanceof Error ? error.message : String(error)}`);
     }
-  };
-
-  const handleOpenDocument = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.osdoc,.json,.txt,.html';
-    input.onchange = (e: any) => {
-      const file = e.target.files[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        try {
-          const raw = event.target?.result as string;
-          if (file.name.endsWith('.osdoc') || file.name.endsWith('.json')) {
-            const parsed = JSON.parse(raw);
-            if (parsed.content && editor) {
-              editor.commands.setContent(parsed.content);
-              if (parsed.pageSetup) setPageSetup(parsed.pageSetup);
-              setMetadata((prev) => ({
-                ...prev,
-                title: parsed.title || file.name.replace(/\.[^/.]+$/, ''),
-                saved: true,
-                filePath: file.name,
-              }));
-              setIsBackstageOpen(false);
-              return;
-            }
-          }
-          if (editor) {
-            editor.commands.setContent(raw);
-            setMetadata((prev) => ({
-              ...prev,
-              title: file.name.replace(/\.[^/.]+$/, ''),
-              saved: true,
-              filePath: file.name,
-            }));
-            setIsBackstageOpen(false);
-          }
-        } catch (err) {
-          alert('Error opening document: ' + err);
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
   };
 
   const handlePrint = () => {
@@ -281,12 +246,9 @@ export const App: React.FC = () => {
     window.print();
   };
 
-  const handleUndo = () => {
-    if (editor) editor.chain().focus().undo().run();
-  };
-
-  const handleRedo = () => {
-    if (editor) editor.chain().focus().redo().run();
+  const runCommand = (id: CommandId) => {
+    const ran = executeCommand(id, { editor, setViewMode, save: () => { void handleSave(); }, print: handlePrint });
+    if (ran) setCommandBrowserOpen(false);
   };
 
   const canUndo = editor?.can().undo() ?? false;
@@ -298,31 +260,41 @@ export const App: React.FC = () => {
       <TitleBar
         title={metadata.title}
         isSaved={metadata.saved}
-        onSave={handleSave}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
+        hasFilePath={Boolean(metadata.filePath)}
+        onSave={() => { void handleSave(); }}
+        onUndo={() => runCommand('undo')}
+        onRedo={() => runCommand('redo')}
         canUndo={canUndo}
         canRedo={canRedo}
+        onSearchFocus={() => { setCommandSelection(null); setCommandBrowserOpen(true); }}
       />
 
       {/* 2. Microsoft Word Ribbon System */}
-      <Ribbon
+      {viewMode !== 'read' && <Ribbon
         editor={editor}
         onOpenFileMenu={() => setIsBackstageOpen(true)}
         pageSetup={pageSetup}
-        onUpdatePageSetup={(updates) => setPageSetup((prev) => ({ ...prev, ...updates }))}
+        onUpdatePageSetup={(updates) => { dirtyRef.current = true; setPageSetup((prev) => ({ ...prev, ...updates })); setMetadata((prev) => ({ ...prev, saved: false })); }}
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
         showRuler={showRuler}
         onToggleRuler={() => setShowRuler(!showRuler)}
         zoom={zoom}
         onChangeZoom={setZoom}
-      />
+        onBrowseCommands={(tab, item) => {
+          if (item) {
+            const id = commandIdForSpec(item);
+            if (id) { runCommand(id); return; }
+          }
+          setCommandTab(tab); setCommandSelection(item || null); setCommandBrowserOpen(true);
+        }}
+        onCommand={runCommand}
+      />}
 
       {/* 3. Horizontal Interactive Ruler */}
       {showRuler && viewMode === 'print' && (
         <HorizontalRuler
-          pageWidth={pageSetup.paperSize === 'a4' ? 794 : 816}
+          pageWidth={pageDimensions(pageSetup).width}
           marginLeft={pageSetup.margins.left}
           marginRight={pageSetup.margins.right}
           zoom={zoom}
@@ -343,6 +315,8 @@ export const App: React.FC = () => {
         currentPage={1}
         wordCount={metadata.wordCount}
         characterCount={metadata.characterCount}
+        characterCountNoSpaces={metadata.characterCountNoSpaces}
+        paragraphCount={metadata.paragraphCount}
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
         zoom={zoom}
@@ -356,11 +330,13 @@ export const App: React.FC = () => {
         metadata={metadata}
         onNewDocument={handleNewDocument}
         onOpenDocument={handleOpenDocument}
-        onSaveDocument={handleSave}
+        onSaveDocument={() => { void handleSave(); }}
         onSaveAsDocument={handleSaveAs}
         onPrintDocument={handlePrint}
         onExportPdf={handleExportPdf}
+        onBrowseFileCommands={() => { setCommandTab('file'); setCommandSelection(null); setCommandBrowserOpen(true); }}
       />
+      <CommandBrowser open={commandBrowserOpen} onClose={() => setCommandBrowserOpen(false)} activeTab={commandTab} selectedCommand={commandSelection} onExecute={runCommand} />
     </div>
   );
 };

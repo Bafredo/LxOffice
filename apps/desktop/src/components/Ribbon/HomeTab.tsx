@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Clipboard,
   Scissors,
@@ -28,16 +28,42 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Editor } from '@tiptap/react';
+import { AnchoredPopover } from '../Overlay/Overlay';
+import { CommandId } from '../../commands/registry';
+
+const paletteColors = ['#000000', '#404040', '#737373', '#a6a6a6', '#ffffff', '#c00000', '#e46c0a', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
 
 interface HomeTabProps {
   editor: Editor | null;
+  onCommand: (id: CommandId) => void;
 }
 
-export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
+export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const [fontFamily, setFontFamily] = useState('Calibri');
   const [fontSize, setFontSize] = useState('11');
   const [highlightColor, setHighlightColor] = useState('#ffff00');
   const [textColor, setTextColor] = useState('#000000');
+  const [colorMenu, setColorMenu] = useState<'text' | 'highlight' | null>(null);
+  const [stylesMenuOpen, setStylesMenuOpen] = useState(false);
+  const textColorTrigger = useRef<HTMLButtonElement>(null);
+  const highlightTrigger = useRef<HTMLButtonElement>(null);
+  const stylesTrigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!editor) return;
+    const syncSelection = () => {
+      const attributes = editor.getAttributes('textStyle');
+      setFontFamily(attributes.fontFamily || 'Calibri');
+      setFontSize(attributes.fontSize ? String(parseFloat(attributes.fontSize)) : '11');
+    };
+    syncSelection();
+    editor.on('selectionUpdate', syncSelection);
+    editor.on('transaction', syncSelection);
+    return () => {
+      editor.off('selectionUpdate', syncSelection);
+      editor.off('transaction', syncSelection);
+    };
+  }, [editor]);
 
   if (!editor) return null;
 
@@ -62,14 +88,45 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
     }
   };
 
+  const applyFontSize = (value: string) => {
+    const parsed = Number.parseFloat(value);
+    if (!Number.isFinite(parsed)) return;
+    const size = Math.min(144, Math.max(6, parsed));
+    setFontSize(String(size));
+    editor.chain().focus().setFontSize(`${size}pt`).run();
+  };
+
+  const copySelection = async (cut = false) => {
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    const selectedText = editor.state.doc.textBetween(from, to, '\n');
+    try {
+      await navigator.clipboard.writeText(selectedText);
+      if (cut) editor.chain().focus().deleteSelection().run();
+    } catch {
+      editor.commands.focus();
+      document.execCommand(cut ? 'cut' : 'copy');
+    }
+  };
+
+  const pasteText = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      editor.chain().focus().insertContent(text).run();
+    } catch {
+      editor.commands.focus();
+      document.execCommand('paste');
+    }
+  };
+
   return (
-    <div className="flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
+    <div className="ribbon-panel ribbon-home-panel flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
       {/* 1. CLIPBOARD GROUP */}
       <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
         <div className="flex items-center space-x-1 flex-1">
           {/* Big Paste Button */}
           <button
-            onClick={() => navigator.clipboard.readText().then(text => editor.commands.insertContent(text))}
+            onClick={() => { void pasteText(); }}
             title="Paste (Ctrl+V)"
             className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] active:bg-[#e1dfdd] rounded transition-colors group h-[64px] w-[50px]"
           >
@@ -84,7 +141,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
           {/* Small Stacked Buttons */}
           <div className="flex flex-col space-y-0.5">
             <button
-              onClick={() => document.execCommand('cut')}
+              onClick={() => { void copySelection(true); }}
               title="Cut (Ctrl+X)"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >
@@ -92,7 +149,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
               <span>Cut</span>
             </button>
             <button
-              onClick={() => document.execCommand('copy')}
+              onClick={() => { void copySelection(); }}
               title="Copy (Ctrl+C)"
               className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
             >
@@ -138,23 +195,22 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </select>
 
             {/* Font Size Dropdown */}
-            <select
+            <input
+              list="lxoffice-font-sizes"
               value={fontSize}
               onChange={(e) => setFontSize(e.target.value)}
+              onBlur={(e) => applyFontSize(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyFontSize(e.currentTarget.value); } }}
+              aria-label="Font size in points"
               className="h-6 text-xs bg-white border border-[#d1d1d1] hover:border-[#a6a6a6] focus:border-[#185abd] rounded px-1 w-12 outline-none cursor-pointer"
-            >
-              {['8', '9', '10', '11', '12', '14', '16', '18', '20', '24', '28', '36', '48', '72'].map((sz) => (
-                <option key={sz} value={sz}>
-                  {sz}
-                </option>
-              ))}
-            </select>
+            />
+            <datalist id="lxoffice-font-sizes">{['8', '9', '10', '11', '12', '14', '16', '18', '20', '24', '28', '36', '48', '72'].map((size) => <option key={size} value={size} />)}</datalist>
 
             {/* Increase / Decrease Font Size */}
             <button
               onClick={() => {
                 const next = Math.min(72, parseInt(fontSize, 10) + 1);
-                setFontSize(next.toString());
+                applyFontSize(next.toString());
               }}
               title="Increase Font Size (Ctrl+>)"
               className="px-1.5 py-0.5 hover:bg-[#edebe9] rounded font-bold text-xs flex items-center"
@@ -165,7 +221,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             <button
               onClick={() => {
                 const prev = Math.max(8, parseInt(fontSize, 10) - 1);
-                setFontSize(prev.toString());
+                applyFontSize(prev.toString());
               }}
               title="Decrease Font Size (Ctrl+<)"
               className="px-1.5 py-0.5 hover:bg-[#edebe9] rounded font-bold text-xs flex items-center"
@@ -176,7 +232,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
 
             {/* Change Case / Clear Formatting */}
             <button
-              onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
+              onClick={() => onCommand('clear-formatting')}
               title="Clear All Formatting"
               className="px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-xs text-slate-600"
             >
@@ -187,7 +243,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
           {/* Bottom Row: B, I, U, Strike, Sub, Super, Highlight, Color */}
           <div className="flex items-center space-x-0.5">
             <button
-              onClick={() => editor.chain().focus().toggleBold().run()}
+              onClick={() => onCommand('bold')}
               title="Bold (Ctrl+B)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isBold ? 'bg-[#c7e0f4] text-[#185abd] font-bold border border-[#a2c8e8]' : 'hover:bg-[#edebe9] text-slate-800'
@@ -197,7 +253,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().toggleItalic().run()}
+              onClick={() => onCommand('italic')}
               title="Italic (Ctrl+I)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isItalic ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9] text-slate-800'
@@ -207,7 +263,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().toggleUnderline().run()}
+              onClick={() => onCommand('underline')}
               title="Underline (Ctrl+U)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isUnderline ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9] text-slate-800'
@@ -217,7 +273,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().toggleStrike().run()}
+              onClick={() => onCommand('strike')}
               title="Strikethrough"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isStrike ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9] text-slate-800'
@@ -227,7 +283,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().toggleSubscript().run()}
+              onClick={() => onCommand('subscript')}
               title="Subscript (Ctrl+=)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isSubscript ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9] text-slate-800'
@@ -237,7 +293,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().toggleSuperscript().run()}
+              onClick={() => onCommand('superscript')}
               title="Superscript (Ctrl+Shift++)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isSuperscript ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9] text-slate-800'
@@ -255,8 +311,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
               className="flex flex-col items-center justify-center px-1 py-0.5 hover:bg-[#edebe9] rounded"
             >
               <Highlighter className="w-3.5 h-3.5 text-slate-700" />
-              <div className="w-3.5 h-1 rounded-sm mt-0.5 bg-yellow-400" />
+              <div style={{ backgroundColor: highlightColor }} className="w-3.5 h-1 rounded-sm mt-0.5" />
             </button>
+            <button ref={highlightTrigger} onClick={() => setColorMenu(colorMenu === 'highlight' ? null : 'highlight')} title="Choose highlight color" className="h-6 px-0.5 hover:bg-[#edebe9] rounded"><ChevronDown className="w-2.5 h-2.5" /></button>
 
             {/* Font color */}
             <button
@@ -265,14 +322,30 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
               className="flex flex-col items-center justify-center px-1 py-0.5 hover:bg-[#edebe9] rounded"
             >
               <Baseline className="w-3.5 h-3.5 text-slate-800" />
-              <div className="w-3.5 h-1 rounded-sm mt-0.5 bg-red-600" />
+              <div style={{ backgroundColor: textColor }} className="w-3.5 h-1 rounded-sm mt-0.5" />
             </button>
+            <button ref={textColorTrigger} onClick={() => setColorMenu(colorMenu === 'text' ? null : 'text')} title="Choose font color" className="h-6 px-0.5 hover:bg-[#edebe9] rounded"><ChevronDown className="w-2.5 h-2.5" /></button>
           </div>
         </div>
         <div className="w-full flex items-center justify-between text-[10px] text-[#707070] pt-0.5">
           <span className="mx-auto">Font</span>
           <CornerDownRight className="w-2.5 h-2.5 cursor-pointer hover:text-black" />
         </div>
+        <AnchoredPopover anchor={colorMenu === 'highlight' ? highlightTrigger.current : textColorTrigger.current} open={colorMenu !== null} onClose={() => setColorMenu(null)} className="w-56 p-3">
+          <div className="text-xs font-semibold text-slate-700 mb-2">{colorMenu === 'highlight' ? 'Text Highlight Color' : 'Font Color'}</div>
+          <div className="grid grid-cols-5 gap-1">
+            {paletteColors.map((color) => <button key={color} style={{ backgroundColor: color }} title={color} aria-label={`Use ${color}`} onClick={() => {
+              if (colorMenu === 'highlight') { setHighlightColor(color); editor.chain().focus().setHighlight({ color }).run(); }
+              else { setTextColor(color); editor.chain().focus().setColor(color).run(); }
+              setColorMenu(null);
+            }} className="w-7 h-7 rounded-sm border border-slate-300 hover:outline hover:outline-2 hover:outline-[#185abd]" />)}
+          </div>
+          <label className="flex items-center gap-2 text-xs text-slate-600 mt-3">More colors <input type="color" value={colorMenu === 'highlight' ? highlightColor : textColor} onChange={(event) => {
+            const color = event.target.value;
+            if (colorMenu === 'highlight') { setHighlightColor(color); editor.chain().focus().setHighlight({ color }).run(); }
+            else { setTextColor(color); editor.chain().focus().setColor(color).run(); }
+          }} className="w-8 h-6 cursor-pointer" /></label>
+        </AnchoredPopover>
       </div>
 
       {/* 3. PARAGRAPH GROUP */}
@@ -281,7 +354,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
           {/* Top Row: Bullets, Numbers, Indents, Marks */}
           <div className="flex items-center space-x-0.5">
             <button
-              onClick={() => editor.chain().focus().toggleBulletList().run()}
+              onClick={() => onCommand('bullet-list')}
               title="Bullets"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isBulletList ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9]'
@@ -291,7 +364,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().toggleOrderedList().run()}
+              onClick={() => onCommand('numbered-list')}
               title="Numbering"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isOrderedList ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9]'
@@ -331,7 +404,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
           {/* Bottom Row: Align Left, Center, Right, Justify */}
           <div className="flex items-center space-x-0.5">
             <button
-              onClick={() => editor.chain().focus().setTextAlign('left').run()}
+              onClick={() => onCommand('align-left')}
               title="Align Left (Ctrl+L)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isAlignLeft ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9]'
@@ -341,7 +414,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().setTextAlign('center').run()}
+              onClick={() => onCommand('align-center')}
               title="Align Center (Ctrl+E)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isAlignCenter ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9]'
@@ -351,7 +424,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().setTextAlign('right').run()}
+              onClick={() => onCommand('align-right')}
               title="Align Right (Ctrl+R)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isAlignRight ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9]'
@@ -361,7 +434,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
             </button>
 
             <button
-              onClick={() => editor.chain().focus().setTextAlign('justify').run()}
+              onClick={() => onCommand('justify')}
               title="Justify (Ctrl+J)"
               className={`p-1 w-6 h-6 flex items-center justify-center rounded transition-colors ${
                 isAlignJustify ? 'bg-[#c7e0f4] text-[#185abd] border border-[#a2c8e8]' : 'hover:bg-[#edebe9]'
@@ -416,7 +489,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
           {/* Title */}
           <button
             onClick={() => applyHeading(1)}
-            className="h-[62px] w-[54px] bg-white border border-slate-300 hover:border-slate-400 rounded flex flex-col items-center justify-center p-1"
+            className="ribbon-style-extra h-[62px] w-[54px] bg-white border border-slate-300 hover:border-slate-400 rounded flex flex-col items-center justify-center p-1"
           >
             <span className="text-sm font-bold text-slate-900">AaBb</span>
             <span className="text-[10px] text-slate-500 mt-1">Title</span>
@@ -425,11 +498,16 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor }) => {
           {/* Subtitle */}
           <button
             onClick={() => applyHeading(3)}
-            className="h-[62px] w-[54px] bg-white border border-slate-300 hover:border-slate-400 rounded flex flex-col items-center justify-center p-1"
+            className="ribbon-style-extra h-[62px] w-[54px] bg-white border border-slate-300 hover:border-slate-400 rounded flex flex-col items-center justify-center p-1"
           >
             <span className="text-xs italic text-slate-600">AaBb</span>
             <span className="text-[10px] text-slate-500 mt-1">Subtitle</span>
           </button>
+          <button ref={stylesTrigger} onClick={() => setStylesMenuOpen(!stylesMenuOpen)} title="More styles" aria-label="More styles" className="ribbon-style-more hidden h-[62px] w-6 items-center justify-center rounded border border-slate-300 bg-white hover:bg-[#edebe9]"><ChevronDown className="w-4 h-4" /></button>
+          <AnchoredPopover anchor={stylesTrigger.current} open={stylesMenuOpen} onClose={() => setStylesMenuOpen(false)} className="w-40 p-1">
+            <button onClick={() => { applyHeading(1); setStylesMenuOpen(false); }} className="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">Title</button>
+            <button onClick={() => { applyHeading(3); setStylesMenuOpen(false); }} className="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">Subtitle</button>
+          </AnchoredPopover>
         </div>
         <div className="w-full flex items-center justify-between text-[10px] text-[#707070] pt-0.5">
           <span className="mx-auto">Styles</span>

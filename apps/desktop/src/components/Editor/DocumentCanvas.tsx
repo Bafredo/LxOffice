@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { EditorContent, Editor } from '@tiptap/react';
 import { PageSetup, ViewMode } from '../../types';
+import { pageDimensions } from '../../pageGeometry';
 
 interface DocumentCanvasProps {
   editor: Editor | null;
@@ -17,20 +18,11 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // A4 dimensions at 96 DPI: 794px width, 1123px height
-  // Letter dimensions at 96 DPI: 816px width, 1056px height
-  let baseWidth = pageSetup.paperSize === 'a4' ? 794 : 816;
-  let baseHeight = pageSetup.paperSize === 'a4' ? 1123 : 1056;
-
-  if (pageSetup.orientation === 'landscape') {
-    const temp = baseWidth;
-    baseWidth = baseHeight;
-    baseHeight = temp;
-  }
+  const { width: baseWidth, height: baseHeight } = pageDimensions(pageSetup);
 
   if (viewMode === 'web') {
     return (
-      <div className="flex-1 bg-white overflow-y-auto p-12 select-text">
+      <div className="app-canvas flex-1 bg-white overflow-y-auto p-12 select-text">
         <div className="max-w-4xl mx-auto">
           <EditorContent editor={editor} />
         </div>
@@ -38,10 +30,18 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
     );
   }
 
+  if (viewMode === 'read') {
+    return <div className="app-canvas flex-1 overflow-y-auto bg-[#e9edf2] py-8 px-6 select-text">
+      <div className="mx-auto max-w-[820px] min-h-full bg-white shadow-sm rounded px-12 py-14 text-[17px] leading-relaxed">
+        <EditorContent editor={editor} />
+      </div>
+    </div>;
+  }
+
   return (
     <div
       ref={containerRef}
-      className="flex-1 bg-[#f3f2f1] overflow-auto flex justify-center py-8 px-4 select-text relative"
+      className="app-canvas flex-1 bg-[#f3f2f1] overflow-auto flex justify-center py-8 px-4 select-text relative"
       onClick={(e) => {
         // If clicking in the gray area, focus editor at end
         if (e.target === containerRef.current && editor) {

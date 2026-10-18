@@ -13,6 +13,7 @@ import {
 interface TitleBarProps {
   title: string;
   isSaved: boolean;
+  hasFilePath: boolean;
   onSave: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -24,6 +25,7 @@ interface TitleBarProps {
 export const TitleBar: React.FC<TitleBarProps> = ({
   title,
   isSaved,
+  hasFilePath,
   onSave,
   onUndo,
   onRedo,
@@ -62,7 +64,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     <header
       data-tauri-drag-region
       onDoubleClick={handleMaximize}
-      className="h-9 bg-[#185abd] text-white flex items-center justify-between select-none px-2 text-xs relative z-30 cursor-default"
+      className="app-titlebar h-9 bg-[#185abd] text-white flex items-center justify-between select-none px-2 text-xs relative z-30 cursor-default"
     >
       {/* Left: Quick Access Toolbar */}
       <div className="flex items-center space-x-1" data-tauri-drag-region="false">
@@ -122,7 +124,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <span className="font-semibold">{title}</span>
           <span className="text-white/70">- LxOffice Word</span>
           <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded text-white/90 ml-1">
-            {isSaved ? 'Saved to this PC' : 'Unsaved changes'}
+            {isSaved ? (hasFilePath ? 'Saved to this PC' : 'Not saved') : 'Unsaved changes'}
           </span>
         </div>
 

@@ -27,7 +27,7 @@ export const ViewTab: React.FC<ViewTabProps> = ({
   onChangeZoom,
 }) => {
   return (
-    <div className="flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
+    <div className="ribbon-panel flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
       {/* 1. VIEWS GROUP */}
       <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5]">
         <div className="flex items-center space-x-2 flex-1">

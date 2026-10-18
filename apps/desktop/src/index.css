@@ -125,7 +125,75 @@
   margin: 0.75rem 0;
 }
 
+.tiptap img {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Page shadow and rendering */
 .word-page {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 0 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Let ribbon groups reflow with their container instead of clipping into a sideways scroller. */
+.app-ribbon { container-type: inline-size; }
+.app-ribbon .ribbon-panel {
+  height: auto;
+  min-height: 96px;
+  flex-wrap: wrap;
+  overflow: visible;
+  justify-content: flex-start;
+}
+.app-ribbon .ribbon-panel > div { flex-grow: 0; }
+.ribbon-style-more { display: none; }
+
+@container (max-width: 1550px) {
+  .ribbon-spec-group { flex: 0 0 125px; min-width: 125px; max-width: none; }
+  .ribbon-spec-secondary { display: none; }
+  .ribbon-spec-group > div:first-child { justify-content: center; }
+}
+
+@container (max-width: 1100px) {
+  .ribbon-home-panel .ribbon-style-extra { display: none; }
+  .ribbon-home-panel .ribbon-style-more { display: flex; }
+}
+
+@container (max-width: 960px) {
+  .ribbon-panel > div { zoom: 0.94; }
+  .ribbon-home-panel > div { zoom: 0.88; }
+  .ribbon-spec-group { flex-basis: 115px; min-width: 115px; }
+}
+
+@container (max-width: 900px) {
+  .ribbon-panel > div { zoom: 0.88; }
+  .ribbon-home-panel > div { zoom: 0.82; }
+  .ribbon-spec-group { flex: 0 0 113px; min-width: 113px; }
+  .ribbon-spec-panel > button:last-child { margin-left: 4px; padding: 4px 6px; font-size: 10px; }
+}
+
+@media print {
+  @page { margin: 0; }
+
+  body, #root, #root > div {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+
+  #root > div { display: block !important; }
+  .app-titlebar, .app-ribbon, .app-ruler, .app-statusbar, #lxoffice-overlay-root {
+    display: none !important;
+  }
+
+  .app-canvas {
+    display: block !important;
+    overflow: visible !important;
+    background: white !important;
+    padding: 0 !important;
+  }
+
+  .app-canvas > div { transform: none !important; padding: 0 !important; }
+  .word-page { border: none !important; box-shadow: none !important; border-radius: 0 !important; }
+  .word-page > .absolute { display: none !important; }
 }

@@ -18,7 +18,7 @@ export const HorizontalRuler: React.FC<HorizontalRulerProps> = ({
   const inches = Math.floor(pageWidth / 96);
 
   return (
-    <div className="h-6 bg-[#f3f2f1] border-b border-[#d1d1d1] flex items-center justify-center select-none overflow-hidden relative">
+    <div className="app-ruler h-6 bg-[#f3f2f1] border-b border-[#d1d1d1] flex items-center justify-center select-none overflow-hidden relative">
       <div
         style={{
           width: `${pageWidth * (zoom / 100)}px`,
