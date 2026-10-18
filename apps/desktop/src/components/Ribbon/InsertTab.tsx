@@ -2,37 +2,106 @@ import React, { useRef, useState } from 'react';
 import {
   FileText,
   FilePlus,
+  BookOpen,
   Table as TableIcon,
   Image,
   Shapes,
-  Type,
-  Hash,
-  Divide,
-  Minus,
   Smile,
+  Box,
+  Network,
+  BarChart2,
+  Camera,
+  Link2,
+  Bookmark,
+  Share2,
+  MessageSquare,
+  Hash,
+  Type,
+  FileStack,
+  Palette,
+  AlignLeft,
+  PenTool,
+  Calendar,
+  Layers,
+  Pi,
+  Omega,
+  Minus,
   ChevronDown,
 } from 'lucide-react';
 import { Editor } from '@tiptap/react';
 import { AnchoredPopover } from '../Overlay/Overlay';
+import { CommandInfoDialog } from '../Overlay/CommandInfoDialog';
+import {
+  InsertCommandId,
+  insertCommandById,
+  insertUnavailableReason,
+  InsertAvailabilityContext,
+} from '../../commands/insertCatalog';
+import { InsertTableDialog } from '../Dialogs/InsertTableDialog';
+import { DateTimeDialog } from '../Dialogs/DateTimeDialog';
+import { LinkDialog } from '../Dialogs/LinkDialog';
+import { SymbolDialog } from '../Dialogs/SymbolDialog';
 
 interface InsertTabProps {
   editor: Editor | null;
 }
 
 export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
+  // Popover and dialog states
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverRows, setHoverRows] = useState(0);
   const [hoverCols, setHoverCols] = useState(0);
+  const [showShapesMenu, setShowShapesMenu] = useState(false);
+  const [showSymbolsMenu, setShowSymbolsMenu] = useState(false);
+
+  // Specialized dialog open states
+  const [insertTableOpen, setInsertTableOpen] = useState(false);
+  const [dateTimeOpen, setDateTimeOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [symbolOpen, setSymbolOpen] = useState(false);
+
+  // Reusable explanation modal state
+  const [pendingCommand, setPendingCommand] = useState<{
+    id: InsertCommandId;
+    action?: () => unknown;
+    trigger: HTMLElement | null;
+  } | null>(null);
+
+  // Ref anchors for popovers
   const tableTrigger = useRef<HTMLButtonElement>(null);
+  const shapesTrigger = useRef<HTMLButtonElement>(null);
+  const symbolsTrigger = useRef<HTMLButtonElement>(null);
 
-  if (!editor) return null;
+  const availabilityContext: InsertAvailabilityContext = {
+    hasDocument: !!editor,
+    editable: !!editor?.isEditable,
+    hasSelection: !!editor && !editor.state.selection.empty,
+    inTable: !!editor?.isActive('table'),
+  };
 
-  const insertTable = (rows: number, cols: number) => {
-    editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
-    setShowTablePicker(false);
+  const inspect = (
+    id: InsertCommandId,
+    action?: () => unknown,
+    trigger: HTMLElement | null = null
+  ) => {
+    setPendingCommand({ id, action, trigger });
+  };
+
+  const showInfo = (
+    id: InsertCommandId,
+    action?: () => unknown
+  ) => (event: React.MouseEvent<HTMLElement>) => {
+    inspect(id, action, event.currentTarget);
+  };
+
+  // Immediate Document Actions
+  const insertTable = (rows: number, cols: number, withHeader = true) => {
+    if (!editor) return;
+    editor.chain().focus().insertTable({ rows, cols, withHeaderRow: withHeader }).run();
   };
 
   const insertImage = () => {
+    if (!editor) return;
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
@@ -41,72 +110,198 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
-        if (typeof reader.result === 'string') editor.chain().focus().setImage({ src: reader.result, alt: file.name }).run();
+        if (typeof reader.result === 'string') {
+          editor.chain().focus().setImage({ src: reader.result, alt: file.name }).run();
+        }
       };
       reader.readAsDataURL(file);
     };
     input.click();
   };
 
+  const insertPageBreak = () => {
+    if (!editor) return;
+    editor.chain().focus().setHardBreak().run();
+  };
+
+  const insertBlankPage = () => {
+    if (!editor) return;
+    editor.chain().focus().insertContent('<p></p><hr class="page-break" /><p></p>').run();
+  };
+
+  const insertCoverPage = () => {
+    if (!editor) return;
+    const coverHtml = `
+      <div class="cover-page" style="padding: 40px 0; border-bottom: 2px solid #185abd; margin-bottom: 30px;">
+        <h1 style="font-size: 32pt; color: #185abd; margin-bottom: 8px;">Document Title</h1>
+        <p style="font-size: 14pt; color: #505050; margin-bottom: 24px;">Subtitle or Description</p>
+        <p style="font-size: 11pt; color: #707070;">Author Name</p>
+        <p style="font-size: 10pt; color: #909090;">${new Date().toLocaleDateString()}</p>
+      </div>
+      <p></p>
+    `;
+    editor.chain().focus().insertContentAt(0, coverHtml).run();
+  };
+
   const insertHorizontalRule = () => {
+    if (!editor) return;
     editor.chain().focus().setHorizontalRule().run();
   };
 
-  return (
-    <div className="ribbon-panel flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
-      {/* 1. PAGES GROUP */}
-      <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5]">
-        <div className="flex items-center space-x-2 flex-1">
-          <button
-            disabled
-            title="Page Break — planned"
-            className="flex flex-col items-center justify-center p-1.5 rounded h-[64px] w-[56px] opacity-45 cursor-not-allowed"
-          >
-            <div className="p-1 bg-blue-50 border border-blue-200 rounded">
-              <FilePlus className="w-5 h-5 text-[#185abd]" />
-            </div>
-            <span className="text-[10px] mt-1 text-center">Page Break</span>
-          </button>
-        </div>
-        <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
-          <span>Pages</span>
-        </div>
-      </div>
+  const insertSymbolChar = (char: string) => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(char).run();
+  };
 
-      {/* 2. TABLES GROUP */}
-      <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5] relative">
-        <div className="flex items-center space-x-1 flex-1">
-          <div className="relative">
+  const insertTextBox = () => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(`
+      <div style="border: 1px solid #185abd; padding: 12px; margin: 12px 0; background-color: #f8faff; border-radius: 4px;">
+        <p><strong>[Text Box]</strong> Enter callout or sidebar content here...</p>
+      </div>
+    `).run();
+  };
+
+  const insertWordArt = () => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(`
+      <div style="font-size: 24pt; font-weight: bold; color: #185abd; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); margin: 12px 0;">
+        WordArt Title
+      </div>
+    `).run();
+  };
+
+  const insertSignatureLine = () => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(`
+      <div style="margin-top: 24px; width: 250px; border-top: 1px solid #000; padding-top: 4px;">
+        <p style="margin: 0; font-size: 10pt;">Authorized Signature</p>
+        <p style="margin: 0; font-size: 9pt; color: #666;">Date: _______________</p>
+      </div>
+    `).run();
+  };
+
+  const insertShape = (shapeName: string) => {
+    if (!editor) return;
+    let svgContent = '';
+    if (shapeName === 'rectangle') {
+      svgContent = `<svg width="120" height="60" style="display:inline-block;"><rect width="118" height="58" fill="#eaf2fc" stroke="#185abd" stroke-width="2" rx="4" /></svg>`;
+    } else if (shapeName === 'oval') {
+      svgContent = `<svg width="100" height="60" style="display:inline-block;"><ellipse cx="50" cy="30" rx="48" ry="28" fill="#fef3c7" stroke="#d97706" stroke-width="2" /></svg>`;
+    } else if (shapeName === 'arrow') {
+      svgContent = `<svg width="100" height="40" style="display:inline-block;"><path d="M 10 15 L 60 15 L 60 5 L 90 20 L 60 35 L 60 25 L 10 25 Z" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5" /></svg>`;
+    } else if (shapeName === 'star') {
+      svgContent = `<svg width="60" height="60" style="display:inline-block;"><polygon points="30,5 37,22 55,22 41,33 46,50 30,39 14,50 19,33 5,22 23,22" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5" /></svg>`;
+    }
+    editor.chain().focus().insertContent(` ${svgContent} `).run();
+  };
+
+  const insertLink = (text: string, href: string) => {
+    if (!editor) return;
+    editor.chain().focus().extendMarkRange('link').setLink({ href }).insertContent(text).run();
+  };
+
+  const insertDateTimeString = (formatted: string) => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(formatted).run();
+  };
+
+  const selectedCommandDef = pendingCommand ? insertCommandById[pendingCommand.id] : null;
+  const unavailableReason = selectedCommandDef
+    ? insertUnavailableReason(selectedCommandDef, availabilityContext)
+    : null;
+
+  const quickSymbols = ['©', '®', '™', '€', '£', '¥', '§', '¶', '±', '≠', '≤', '≥', '∞', '✓'];
+
+  return (
+    <>
+      <div className="ribbon-insert-panel flex items-stretch h-[96px] bg-[#fbfbfb] border-b border-[#e5e5e5] px-2 select-none overflow-x-auto text-[11px] text-[#242424]">
+        {/* 1. PAGES GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="flex items-center space-x-1 flex-1">
             <button
-              ref={tableTrigger}
-              onClick={() => setShowTablePicker(!showTablePicker)}
-              title="Insert Table"
-              className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
+              onClick={showInfo('cover-page', insertCoverPage)}
+              title="Cover Page"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
             >
-              <div className="p-1 bg-emerald-50 border border-emerald-200 rounded">
-                <TableIcon className="w-5 h-5 text-emerald-700" />
+              <div className="p-1 bg-blue-50 border border-blue-200 rounded">
+                <BookOpen className="w-5 h-5 text-[#185abd]" />
               </div>
-              <span className="text-[10px] mt-1 flex items-center">
-                Table <ChevronDown className="w-2.5 h-2.5 ml-0.5" />
-              </span>
+              <span className="text-[10px] mt-1 text-center leading-tight">Cover Page</span>
             </button>
 
-            {/* Interactive Grid Picker */}
-            <AnchoredPopover anchor={tableTrigger.current} open={showTablePicker} onClose={() => setShowTablePicker(false)} className="p-3 w-64">
-                <div className="text-xs font-semibold text-slate-700 mb-2">
-                  Insert Table {hoverRows > 0 ? `(${hoverRows}x${hoverCols})` : ''}
+            <button
+              onClick={showInfo('blank-page', insertBlankPage)}
+              title="Blank Page"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
+            >
+              <div className="p-1 bg-slate-50 border border-slate-200 rounded">
+                <FileText className="w-5 h-5 text-slate-700" />
+              </div>
+              <span className="text-[10px] mt-1 text-center leading-tight">Blank Page</span>
+            </button>
+
+            <button
+              onClick={showInfo('page-break', insertPageBreak)}
+              title="Page Break"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
+            >
+              <div className="p-1 bg-blue-50 border border-blue-200 rounded">
+                <FilePlus className="w-5 h-5 text-[#185abd]" />
+              </div>
+              <span className="text-[10px] mt-1 text-center leading-tight">Page Break</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Pages</span>
+          </div>
+        </div>
+
+        {/* 2. TABLES GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="flex items-center space-x-1 flex-1">
+            <div className="relative">
+              <button
+                ref={tableTrigger}
+                onClick={() => setShowTablePicker(!showTablePicker)}
+                title="Table"
+                className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
+              >
+                <div className="p-1 bg-emerald-50 border border-emerald-200 rounded">
+                  <TableIcon className="w-5 h-5 text-emerald-700" />
                 </div>
-                <div className="grid grid-cols-8 gap-1 mb-2">
-                  {Array.from({ length: 10 }).map((_, r) =>
-                    Array.from({ length: 8 }).map((_, c) => (
+                <span className="text-[10px] mt-1 flex items-center">
+                  Table <ChevronDown className="w-2.5 h-2.5 ml-0.5" />
+                </span>
+              </button>
+
+              <AnchoredPopover
+                anchor={tableTrigger.current}
+                open={showTablePicker}
+                onClose={() => setShowTablePicker(false)}
+                className="p-3 w-64 text-xs"
+              >
+                <div className="font-semibold text-slate-700 mb-2">
+                  Insert Table {hoverRows > 0 ? `(${hoverRows}×${hoverCols})` : ''}
+                </div>
+                <div className="grid grid-cols-10 gap-1 mb-3">
+                  {Array.from({ length: 8 }).map((_, r) =>
+                    Array.from({ length: 10 }).map((_, c) => (
                       <div
                         key={`${r}-${c}`}
                         onMouseEnter={() => {
                           setHoverRows(r + 1);
                           setHoverCols(c + 1);
                         }}
-                        onClick={() => insertTable(r + 1, c + 1)}
-                        className={`w-5 h-5 border cursor-pointer ${
+                        onClick={() => {
+                          inspect(
+                            'table',
+                            () => insertTable(r + 1, c + 1),
+                            tableTrigger.current
+                          );
+                          setShowTablePicker(false);
+                        }}
+                        className={`w-4 h-4 border cursor-pointer ${
                           r < hoverRows && c < hoverCols
                             ? 'bg-[#c7e0f4] border-[#185abd]'
                             : 'bg-slate-50 border-slate-300'
@@ -115,115 +310,487 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
                     ))
                   )}
                 </div>
-            </AnchoredPopover>
+
+                <div className="border-t border-slate-200 pt-2 space-y-1">
+                  <button
+                    onClick={() => {
+                      setShowTablePicker(false);
+                      inspect('insert-table-dialog', () => setInsertTableOpen(true), tableTrigger.current);
+                    }}
+                    className="w-full text-left px-2 py-1 rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <TableIcon className="w-3.5 h-3.5 text-[#185abd]" />
+                    <span>Insert Table...</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowTablePicker(false);
+                      inspect('draw-table', undefined, tableTrigger.current);
+                    }}
+                    className="w-full text-left px-2 py-1 rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <PenTool className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Draw Table</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowTablePicker(false);
+                      inspect('convert-text-to-table', undefined, tableTrigger.current);
+                    }}
+                    className="w-full text-left px-2 py-1 rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <Type className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Convert Text to Table...</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowTablePicker(false);
+                      inspect(
+                        'quick-tables',
+                        () => insertTable(4, 4, true),
+                        tableTrigger.current
+                      );
+                    }}
+                    className="w-full text-left px-2 py-1 rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <FileStack className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Quick Tables</span>
+                  </button>
+                </div>
+              </AnchoredPopover>
+            </div>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Tables</span>
           </div>
         </div>
-        <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
-          <span>Tables</span>
+
+        {/* 3. ILLUSTRATIONS GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="flex items-center space-x-1 flex-1">
+            <button
+              onClick={showInfo('pictures', insertImage)}
+              title="Pictures"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[52px]"
+            >
+              <div className="p-1 bg-violet-50 border border-violet-200 rounded">
+                <Image className="w-5 h-5 text-violet-700" />
+              </div>
+              <span className="text-[10px] mt-1">Pictures</span>
+            </button>
+
+            <div className="relative">
+              <button
+                ref={shapesTrigger}
+                onClick={() => setShowShapesMenu(!showShapesMenu)}
+                title="Shapes"
+                className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[52px]"
+              >
+                <div className="p-1 bg-amber-50 border border-amber-200 rounded">
+                  <Shapes className="w-5 h-5 text-amber-700" />
+                </div>
+                <span className="text-[10px] mt-1 flex items-center">
+                  Shapes <ChevronDown className="w-2.5 h-2.5 ml-0.5" />
+                </span>
+              </button>
+
+              <AnchoredPopover
+                anchor={shapesTrigger.current}
+                open={showShapesMenu}
+                onClose={() => setShowShapesMenu(false)}
+                className="p-2 w-48 text-xs"
+              >
+                <div className="font-semibold text-slate-700 mb-1.5 px-1">Basic Shapes</div>
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('rectangle'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <div className="w-4 h-3 border border-[#185abd] bg-blue-50" />
+                    <span>Rectangle</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('oval'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <div className="w-4 h-3 border border-amber-600 rounded-full bg-amber-50" />
+                    <span>Oval</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('arrow'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <span className="text-[#16a34a] font-bold">➔</span>
+                    <span>Arrow</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('star'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                  >
+                    <span className="text-orange-500 font-bold">★</span>
+                    <span>Star</span>
+                  </button>
+                </div>
+              </AnchoredPopover>
+            </div>
+
+            <button
+              onClick={showInfo('icons', () => insertSymbolChar(' ⭐ '))}
+              title="Icons"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[50px]"
+            >
+              <div className="p-1 bg-slate-50 border border-slate-200 rounded">
+                <Smile className="w-5 h-5 text-slate-700" />
+              </div>
+              <span className="text-[10px] mt-1">Icons</span>
+            </button>
+
+            <button
+              onClick={showInfo('3d-models')}
+              title="3D Models"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
+            >
+              <div className="p-1 bg-teal-50 border border-teal-200 rounded">
+                <Box className="w-5 h-5 text-teal-700" />
+              </div>
+              <span className="text-[10px] mt-1 text-center leading-tight">3D Models</span>
+            </button>
+
+            <button
+              onClick={showInfo('smartart')}
+              title="SmartArt"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[52px]"
+            >
+              <div className="p-1 bg-indigo-50 border border-indigo-200 rounded">
+                <Network className="w-5 h-5 text-indigo-700" />
+              </div>
+              <span className="text-[10px] mt-1">SmartArt</span>
+            </button>
+
+            <button
+              onClick={showInfo('chart')}
+              title="Chart"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[50px]"
+            >
+              <div className="p-1 bg-cyan-50 border border-cyan-200 rounded">
+                <BarChart2 className="w-5 h-5 text-cyan-700" />
+              </div>
+              <span className="text-[10px] mt-1">Chart</span>
+            </button>
+
+            <button
+              onClick={showInfo('screenshot')}
+              title="Screenshot"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
+            >
+              <div className="p-1 bg-rose-50 border border-rose-200 rounded">
+                <Camera className="w-5 h-5 text-rose-700" />
+              </div>
+              <span className="text-[10px] mt-1">Screenshot</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Illustrations</span>
+          </div>
+        </div>
+
+        {/* 4. LINKS GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="flex flex-col space-y-0.5 flex-1 justify-center">
+            <button
+              onClick={showInfo('link', () => setLinkOpen(true))}
+              title="Link (Ctrl+K)"
+              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Link2 className="w-3.5 h-3.5 text-[#185abd]" />
+              <span>Link</span>
+            </button>
+            <button
+              onClick={showInfo('bookmark')}
+              title="Bookmark"
+              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Bookmark className="w-3.5 h-3.5 text-slate-600" />
+              <span>Bookmark</span>
+            </button>
+            <button
+              onClick={showInfo('cross-reference')}
+              title="Cross-reference"
+              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Share2 className="w-3.5 h-3.5 text-slate-600" />
+              <span>Cross-reference</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Links</span>
+          </div>
+        </div>
+
+        {/* 5. COMMENTS GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="flex items-center space-x-1 flex-1">
+            <button
+              onClick={showInfo('comment', () => {
+                editor?.chain().focus().setHighlight({ color: '#fef08a' }).run();
+              })}
+              title="New Comment"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
+            >
+              <div className="p-1 bg-purple-50 border border-purple-200 rounded">
+                <MessageSquare className="w-5 h-5 text-purple-700" />
+              </div>
+              <span className="text-[10px] mt-1 text-center leading-tight">Comment</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Comments</span>
+          </div>
+        </div>
+
+        {/* 6. HEADER & FOOTER GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="flex flex-col space-y-0.5 flex-1 justify-center">
+            <button
+              onClick={showInfo('header')}
+              title="Header"
+              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#185abd]" />
+              <span>Header</span>
+            </button>
+            <button
+              onClick={showInfo('footer')}
+              title="Footer"
+              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <FileText className="w-3.5 h-3.5 text-slate-600" />
+              <span>Footer</span>
+            </button>
+            <button
+              onClick={showInfo('page-number', () => insertSymbolChar(' [Page 1] '))}
+              title="Page Number"
+              className="flex items-center space-x-1.5 px-2 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Hash className="w-3.5 h-3.5 text-slate-600" />
+              <span>Page Number</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Header & Footer</span>
+          </div>
+        </div>
+
+        {/* 7. TEXT GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1 border-r border-[#e5e5e5]">
+          <div className="grid grid-cols-2 gap-x-1 gap-y-0.5 flex-1 items-center">
+            <button
+              onClick={showInfo('text-box', insertTextBox)}
+              title="Text Box"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Type className="w-3.5 h-3.5 text-slate-700" />
+              <span>Text Box</span>
+            </button>
+            <button
+              onClick={showInfo('quick-parts')}
+              title="Quick Parts"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <FileStack className="w-3.5 h-3.5 text-slate-600" />
+              <span>Quick Parts</span>
+            </button>
+            <button
+              onClick={showInfo('wordart', insertWordArt)}
+              title="WordArt"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Palette className="w-3.5 h-3.5 text-[#185abd]" />
+              <span>WordArt</span>
+            </button>
+            <button
+              onClick={showInfo('drop-cap')}
+              title="Drop Cap"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <AlignLeft className="w-3.5 h-3.5 text-slate-600" />
+              <span>Drop Cap</span>
+            </button>
+            <button
+              onClick={showInfo('signature-line', insertSignatureLine)}
+              title="Signature Line"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <PenTool className="w-3.5 h-3.5 text-slate-600" />
+              <span>Signature</span>
+            </button>
+            <button
+              onClick={showInfo('date-time', () => setDateTimeOpen(true))}
+              title="Date & Time"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px]"
+            >
+              <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Date & Time</span>
+            </button>
+            <button
+              onClick={showInfo('object')}
+              title="Object"
+              className="flex items-center space-x-1.5 px-1.5 py-0.5 hover:bg-[#edebe9] rounded text-[11px] col-span-2"
+            >
+              <Layers className="w-3.5 h-3.5 text-slate-600" />
+              <span>Object</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Text</span>
+          </div>
+        </div>
+
+        {/* 8. SYMBOLS GROUP */}
+        <div className="flex flex-col justify-between items-center px-1.5 py-1">
+          <div className="flex items-center space-x-1 flex-1">
+            <button
+              onClick={showInfo('equation', () => insertSymbolChar(' x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a} '))}
+              title="Equation"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[52px]"
+            >
+              <div className="p-1 bg-amber-50 border border-amber-200 rounded">
+                <Pi className="w-5 h-5 text-amber-700" />
+              </div>
+              <span className="text-[10px] mt-1">Equation</span>
+            </button>
+
+            <div className="relative">
+              <button
+                ref={symbolsTrigger}
+                onClick={() => setShowSymbolsMenu(!showSymbolsMenu)}
+                title="Symbol"
+                className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[52px]"
+              >
+                <div className="p-1 bg-blue-50 border border-blue-200 rounded">
+                  <Omega className="w-5 h-5 text-[#185abd]" />
+                </div>
+                <span className="text-[10px] mt-1 flex items-center">
+                  Symbol <ChevronDown className="w-2.5 h-2.5 ml-0.5" />
+                </span>
+              </button>
+
+              <AnchoredPopover
+                anchor={symbolsTrigger.current}
+                open={showSymbolsMenu}
+                onClose={() => setShowSymbolsMenu(false)}
+                className="p-2 w-48 text-xs"
+              >
+                <div className="font-semibold text-slate-700 mb-1.5 px-1">Common Symbols</div>
+                <div className="grid grid-cols-7 gap-1 mb-2">
+                  {quickSymbols.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => {
+                        setShowSymbolsMenu(false);
+                        inspect('symbol', () => insertSymbolChar(s), symbolsTrigger.current);
+                      }}
+                      className="h-6 flex items-center justify-center border border-slate-200 rounded hover:bg-[#c7e0f4] hover:border-[#185abd] text-sm"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <div className="border-t border-slate-200 pt-1.5">
+                  <button
+                    onClick={() => {
+                      setShowSymbolsMenu(false);
+                      inspect('symbol', () => setSymbolOpen(true), symbolsTrigger.current);
+                    }}
+                    className="w-full text-left px-2 py-1 rounded hover:bg-slate-100 flex items-center justify-between"
+                  >
+                    <span>More Symbols...</span>
+                    <span className="text-slate-400">»</span>
+                  </button>
+                </div>
+              </AnchoredPopover>
+            </div>
+
+            <button
+              onClick={showInfo('horizontal-rule', insertHorizontalRule)}
+              title="Horizontal Line"
+              className="flex flex-col items-center justify-center p-1 hover:bg-[#edebe9] rounded h-[64px] w-[50px]"
+            >
+              <div className="p-1 bg-slate-50 border border-slate-200 rounded">
+                <Minus className="w-5 h-5 text-slate-700" />
+              </div>
+              <span className="text-[10px] mt-1">Divider</span>
+            </button>
+          </div>
+          <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
+            <span>Symbols</span>
+          </div>
         </div>
       </div>
 
-      {/* 3. ILLUSTRATIONS GROUP */}
-      <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5]">
-        <div className="flex items-center space-x-2 flex-1">
-          <button
-            onClick={insertImage}
-            title="Pictures"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
-          >
-            <div className="p-1 bg-violet-50 border border-violet-200 rounded">
-              <Image className="w-5 h-5 text-violet-700" />
-            </div>
-            <span className="text-[10px] mt-1">Pictures</span>
-          </button>
+      {/* Reusable Explanation Modal for all Insert Commands */}
+      {pendingCommand && selectedCommandDef && (
+        <CommandInfoDialog
+          command={selectedCommandDef}
+          tabName="Insert"
+          unavailableReason={unavailableReason}
+          canApply={!!pendingCommand.action}
+          onApply={() => {
+            const act = pendingCommand.action;
+            setPendingCommand(null);
+            act?.();
+          }}
+          onClose={() => setPendingCommand(null)}
+          returnFocusTo={pendingCommand.trigger}
+        />
+      )}
 
-          <button
-            disabled
-            title="Shapes — planned"
-            className="flex flex-col items-center justify-center p-1.5 rounded h-[64px] w-[54px] opacity-45 cursor-not-allowed"
-          >
-            <div className="p-1 bg-amber-50 border border-amber-200 rounded">
-              <Shapes className="w-5 h-5 text-amber-700" />
-            </div>
-            <span className="text-[10px] mt-1">Shapes</span>
-          </button>
+      {/* Interactive Specialized Dialogs */}
+      <InsertTableDialog
+        open={insertTableOpen}
+        onClose={() => setInsertTableOpen(false)}
+        onInsert={(rows, cols, withHeader) => insertTable(rows, cols, withHeader)}
+      />
 
-          <button
-            onClick={() => editor.commands.insertContent(' ⭐ ')}
-            title="Icons & Symbols"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[54px]"
-          >
-            <div className="p-1 bg-slate-50 border border-slate-200 rounded">
-              <Smile className="w-5 h-5 text-slate-700" />
-            </div>
-            <span className="text-[10px] mt-1">Icons</span>
-          </button>
-        </div>
-        <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
-          <span>Illustrations</span>
-        </div>
-      </div>
+      <DateTimeDialog
+        open={dateTimeOpen}
+        onClose={() => setDateTimeOpen(false)}
+        onInsert={(str) => insertDateTimeString(str)}
+      />
 
-      {/* 4. HEADER & FOOTER GROUP */}
-      <div className="flex flex-col justify-between items-center px-2 py-1 border-r border-[#e5e5e5]">
-        <div className="flex flex-col space-y-1 flex-1 justify-center">
-          <button
-            disabled title="Headers — planned"
-            className="flex items-center space-x-1.5 px-2 py-0.5 rounded opacity-45 cursor-not-allowed"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#185abd]" />
-            <span>Header</span>
-          </button>
+      <LinkDialog
+        open={linkOpen}
+        onClose={() => setLinkOpen(false)}
+        selectedText={
+          editor && !editor.state.selection.empty
+            ? editor.state.doc.textBetween(
+                editor.state.selection.from,
+                editor.state.selection.to
+              )
+            : ''
+        }
+        currentHref={editor?.getAttributes('link').href || ''}
+        onInsert={(text, href) => insertLink(text, href)}
+        onRemove={() => editor?.chain().focus().unsetLink().run()}
+      />
 
-          <button
-            disabled title="Footers — planned"
-            className="flex items-center space-x-1.5 px-2 py-0.5 rounded opacity-45 cursor-not-allowed"
-          >
-            <FileText className="w-3.5 h-3.5 text-slate-600" />
-            <span>Footer</span>
-          </button>
-
-          <button
-            disabled title="Page Number — planned"
-            className="flex items-center space-x-1.5 px-2 py-0.5 rounded opacity-45 cursor-not-allowed"
-          >
-            <Hash className="w-3.5 h-3.5 text-slate-600" />
-            <span>Page Number</span>
-          </button>
-        </div>
-        <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
-          <span>Header & Footer</span>
-        </div>
-      </div>
-
-      {/* 5. TEXT & SYMBOLS GROUP */}
-      <div className="flex flex-col justify-between items-center px-2 py-1">
-        <div className="flex items-center space-x-2 flex-1">
-          <button
-            disabled title="Text Box — planned"
-            className="flex flex-col items-center justify-center p-1.5 rounded h-[64px] w-[56px] opacity-45 cursor-not-allowed"
-          >
-            <div className="p-1 bg-slate-50 border border-slate-200 rounded">
-              <Type className="w-5 h-5 text-slate-700" />
-            </div>
-            <span className="text-[10px] mt-1">Text Box</span>
-          </button>
-
-          <button
-            onClick={insertHorizontalRule}
-            title="Horizontal Line"
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-[#edebe9] rounded h-[64px] w-[56px]"
-          >
-            <div className="p-1 bg-slate-50 border border-slate-200 rounded">
-              <Minus className="w-5 h-5 text-slate-700" />
-            </div>
-            <span className="text-[10px] mt-1">Divider</span>
-          </button>
-        </div>
-        <div className="w-full flex items-center justify-center text-[10px] text-[#707070] pt-0.5">
-          <span>Text</span>
-        </div>
-      </div>
-    </div>
+      <SymbolDialog
+        open={symbolOpen}
+        onClose={() => setSymbolOpen(false)}
+        onInsert={(char) => insertSymbolChar(char)}
+      />
+    </>
   );
 };

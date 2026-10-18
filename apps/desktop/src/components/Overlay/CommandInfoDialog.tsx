@@ -1,10 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { HomeCommandDefinition } from '../../commands/homeCatalog';
 import { OverlayPortal, overlayLayers } from './Overlay';
 
+export interface RibbonCommandInfo {
+  id: string;
+  label: string;
+  group: string;
+  description: string;
+}
+
 interface CommandInfoDialogProps {
-  command: HomeCommandDefinition;
+  command: RibbonCommandInfo;
+  tabName?: string;
   unavailableReason: string | null;
   canApply: boolean;
   onApply: (repeat: boolean) => void;
@@ -12,7 +19,7 @@ interface CommandInfoDialogProps {
   returnFocusTo: HTMLElement | null;
 }
 
-export const CommandInfoDialog: React.FC<CommandInfoDialogProps> = ({ command, unavailableReason, canApply, onApply, onClose, returnFocusTo }) => {
+export const CommandInfoDialog: React.FC<CommandInfoDialogProps> = ({ command, tabName = 'Home', unavailableReason, canApply, onApply, onClose, returnFocusTo }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const [repeat, setRepeat] = useState(false);
   useEffect(() => {
@@ -36,7 +43,7 @@ export const CommandInfoDialog: React.FC<CommandInfoDialogProps> = ({ command, u
     <div className="fixed inset-0 flex items-center justify-center bg-black/35 p-4" style={{ zIndex: overlayLayers.dialog }} onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="home-command-title" className="w-full max-w-md rounded-lg bg-white p-5 shadow-2xl outline-none">
         <div className="flex items-start justify-between gap-4">
-          <div><div className="text-xs font-medium text-[#185abd]">Home · {command.group}</div><h2 id="home-command-title" className="mt-1 text-lg font-semibold text-slate-900">{command.label}</h2></div>
+          <div><div className="text-xs font-medium text-[#185abd]">{tabName} · {command.group}</div><h2 id="home-command-title" className="mt-1 text-lg font-semibold text-slate-900">{command.label}</h2></div>
           <button onClick={close} aria-label="Close command details" className="rounded p-1 hover:bg-slate-100"><X className="h-4 w-4" /></button>
         </div>
         <p className="mt-3 text-sm leading-6 text-slate-700">{command.description}</p>
