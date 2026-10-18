@@ -1,0 +1,137 @@
+import { isTauri, invoke } from '@tauri-apps/api/core';
+
+export interface DocumentStats {
+  words: number;
+  characters: number;
+  characters_no_spaces: number;
+  paragraphs: number;
+  reading_time_minutes: number;
+  speaking_time_minutes: number;
+}
+
+export interface SearchMatch {
+  start: number;
+  end: number;
+  snippet: string;
+}
+
+export interface SearchResult {
+  total_matches: number;
+  matches: SearchMatch[];
+}
+
+export interface ReplaceResult {
+  replacements_count: number;
+  new_content: string;
+}
+
+export const invokeDocumentStats = async (content: string): Promise<DocumentStats> => {
+  if (isTauri()) {
+    try {
+      return await invoke<DocumentStats>('calculate_document_stats', { content });
+    } catch (err) {
+      console.warn('Native stats calculation failed, falling back to local fallback:', err);
+    }
+  }
+
+  // Pure TypeScript fallback for unit tests and browser
+  const plain = content.replace(/<[^>]*>/g, ' ');
+  const words = plain.trim() ? plain.trim().split(/\s+/).filter(Boolean) : [];
+  const chars = plain.length;
+  const charsNoSpaces = plain.replace(/\s/g, '').length;
+  const paragraphs = content.split(/<\/p>|<\/h[1-6]>/gi).length - 1;
+
+  return {
+    words: words.length,
+    characters: chars,
+    characters_no_spaces: charsNoSpaces,
+    paragraphs: Math.max(paragraphs, words.length > 0 ? 1 : 0),
+    reading_time_minutes: Math.max(1, Math.ceil(words.length / 220)),
+    speaking_time_minutes: Math.max(1, Math.ceil(words.length / 130)),
+  };
+};
+
+export const invokeSearchDocument = async (
+  content: string,
+  query: string,
+  matchCase = false,
+  wholeWord = false,
+  useRegex = false
+): Promise<SearchResult> => {
+  if (isTauri()) {
+    try {
+      return await invoke<SearchResult>('search_document', {
+        content,
+        query,
+        matchCase,
+        wholeWord,
+        useRegex,
+      });
+    } catch (err) {
+      console.warn('Native search failed, falling back to local fallback:', err);
+    }
+  }
+
+  // TypeScript fallback
+  if (!query) return { total_matches: 0, matches: [] };
+  const flags = matchCase ? 'g' : 'gi';
+  const pattern = useRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(wholeWord ? `\\b${pattern}\\b` : pattern, flags);
+
+  const matches: SearchMatch[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(content)) !== null) {
+    const start = match.index;
+    const end = match.index + match[0].length;
+    const snippet = content.slice(Math.max(0, start - 20), Math.min(content.length, end + 20));
+    matches.push({ start, end, snippet });
+  }
+
+  return {
+    total_matches: matches.length,
+    matches,
+  };
+};
+
+export const invokeReplaceDocument = async (
+  content: string,
+  search: string,
+  replace: string,
+  matchCase = false,
+  wholeWord = false,
+  useRegex = false,
+  replaceAll = true
+): Promise<ReplaceResult> => {
+  if (isTauri()) {
+    try {
+      return await invoke<ReplaceResult>('replace_document_text', {
+        content,
+        search,
+        replace,
+        matchCase,
+        wholeWord,
+        useRegex,
+        replaceAll,
+      });
+    } catch (err) {
+      console.warn('Native replace failed, falling back to local fallback:', err);
+    }
+  }
+
+  // TypeScript fallback
+  if (!search) return { replacements_count: 0, new_content: content };
+  const flags = matchCase ? (replaceAll ? 'g' : '') : (replaceAll ? 'gi' : 'i');
+  const pattern = useRegex ? search : search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(wholeWord ? `\\b${pattern}\\b` : pattern, flags);
+
+  let count = 0;
+  const newContent = content.replace(regex, (m) => {
+    count++;
+    return replace;
+  });
+
+  return {
+    replacements_count: count,
+    new_content: newContent,
+  };
+};

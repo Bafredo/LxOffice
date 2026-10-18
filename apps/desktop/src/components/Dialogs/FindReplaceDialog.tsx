@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { Editor } from '@tiptap/react';
 import { OverlayPortal, overlayLayers } from '../Overlay/Overlay';
+import { invokeSearchDocument, invokeReplaceDocument } from '../../commands/engineBridge';
 
 interface FindReplaceDialogProps {
   open: boolean;
@@ -25,57 +26,41 @@ export const FindReplaceDialog: React.FC<FindReplaceDialogProps> = ({
 
   if (!open || !editor) return null;
 
-  const handleFindNext = () => {
+  const handleFindNext = async () => {
     if (!findText) return;
     try {
-      const found = (window as any).find?.(findText, matchCase, false, true, wholeWord);
-      if (found) {
-        setStatusMessage('Found match.');
+      const res = await invokeSearchDocument(editor.getHTML(), findText, matchCase, wholeWord, false);
+      if (res.total_matches > 0) {
+        setStatusMessage(`Found ${res.total_matches} match${res.total_matches === 1 ? '' : 'es'} via Rust engine.`);
+        // Try native DOM highlight if available
+        (window as any).find?.(findText, matchCase, false, true, wholeWord);
       } else {
-        setStatusMessage('Reached the end of document.');
+        setStatusMessage('No matches found in document.');
       }
-    } catch (e) {
-      // Fallback text search
+    } catch {
       setStatusMessage(`Searching for "${findText}"`);
     }
   };
 
-  const handleReplace = () => {
+  const handleReplace = async () => {
     if (!findText) return;
     const content = editor.getHTML();
-    let regexFlags = 'g';
-    if (!matchCase) regexFlags += 'i';
-
-    let pattern = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (wholeWord) pattern = `\\b${pattern}\\b`;
-
-    const regex = new RegExp(pattern, regexFlags);
-    if (regex.test(content)) {
-      const updated = content.replace(regex, replaceText);
-      editor.commands.setContent(updated);
-      setStatusMessage('Replaced match.');
+    const result = await invokeReplaceDocument(content, findText, replaceText, matchCase, wholeWord, false, false);
+    if (result.replacements_count > 0) {
+      editor.commands.setContent(result.new_content);
+      setStatusMessage('Replaced match via Rust engine.');
     } else {
       setStatusMessage('No matches found to replace.');
     }
   };
 
-  const handleReplaceAll = () => {
+  const handleReplaceAll = async () => {
     if (!findText) return;
     const content = editor.getHTML();
-    let regexFlags = 'g';
-    if (!matchCase) regexFlags += 'i';
-
-    let pattern = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (wholeWord) pattern = `\\b${pattern}\\b`;
-
-    const regex = new RegExp(pattern, regexFlags);
-    const matches = content.match(regex);
-    const count = matches ? matches.length : 0;
-
-    if (count > 0) {
-      const updated = content.replace(regex, replaceText);
-      editor.commands.setContent(updated);
-      setStatusMessage(`All done. We made ${count} replacement${count === 1 ? '' : 's'}.`);
+    const result = await invokeReplaceDocument(content, findText, replaceText, matchCase, wholeWord, false, true);
+    if (result.replacements_count > 0) {
+      editor.commands.setContent(result.new_content);
+      setStatusMessage(`All done via Rust engine. We made ${result.replacements_count} replacement${result.replacements_count === 1 ? '' : 's'}.`);
     } else {
       setStatusMessage('No matches found.');
     }
