@@ -147,7 +147,11 @@
 .app-ribbon .ribbon-panel > div { flex-grow: 0; }
 .ribbon-style-more { display: none; }
 .ribbon-style-narrow-menu { display: none; }
-html[data-format-painter="active"] .tiptap { cursor: copy; }
+html[data-format-painter="active"] .word-page,
+html[data-format-painter="active"] .tiptap,
+html[data-format-painter="active"] .tiptap * {
+  cursor: copy !important;
+}
 
 @container (max-width: 1550px) {
   .ribbon-spec-group { flex: 0 0 125px; min-width: 125px; max-width: none; }

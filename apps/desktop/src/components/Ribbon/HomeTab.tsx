@@ -235,29 +235,58 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
                 <span>Copy</span>
               </button>
               <button
-                onClick={showInfo('format-painter', (repeat) => {
+                onClick={(e) => {
+                  e.preventDefault();
                   if (stopPainter.current) {
                     stopPainter.current();
                     stopPainter.current = null;
                     setPainterActive(false);
                     return;
                   }
-                  setPainterActive(true);
-                  stopPainter.current = startFormatPainter(
-                    editor,
-                    () => {
-                      setPainterActive(false);
-                      stopPainter.current = null;
-                    },
-                    !!repeat
-                  );
-                })}
-                title="Format Painter (Ctrl+Shift+C)"
-                className={`flex items-center space-x-1.5 px-2 py-0.5 rounded text-[11px] ${
-                  painterActive ? 'bg-[#c7e0f4] text-[#185abd]' : 'hover:bg-[#edebe9]'
+                  try {
+                    setPainterActive(true);
+                    stopPainter.current = startFormatPainter(
+                      editor,
+                      () => {
+                        setPainterActive(false);
+                        stopPainter.current = null;
+                      },
+                      false
+                    );
+                  } catch (err) {
+                    console.warn('Format painter error:', err);
+                    setPainterActive(false);
+                    stopPainter.current = null;
+                  }
+                }}
+                onDoubleClick={(e) => {
+                  e.preventDefault();
+                  if (stopPainter.current) {
+                    stopPainter.current();
+                    stopPainter.current = null;
+                  }
+                  try {
+                    setPainterActive(true);
+                    stopPainter.current = startFormatPainter(
+                      editor,
+                      () => {
+                        setPainterActive(false);
+                        stopPainter.current = null;
+                      },
+                      true
+                    );
+                  } catch (err) {
+                    console.warn('Format painter error:', err);
+                    setPainterActive(false);
+                    stopPainter.current = null;
+                  }
+                }}
+                title={painterActive ? 'Format Painter (Active - press Esc to cancel)' : 'Format Painter (Click once to apply once, double-click for persistent mode)'}
+                className={`flex items-center space-x-1.5 px-2 py-0.5 rounded text-[11px] transition-colors ${
+                  painterActive ? 'bg-[#c7e0f4] text-[#185abd] ring-1 ring-[#185abd]' : 'hover:bg-[#edebe9]'
                 }`}
               >
-                <Paintbrush className="w-3.5 h-3.5 text-amber-600" />
+                <Paintbrush className={`w-3.5 h-3.5 ${painterActive ? 'text-[#185abd]' : 'text-amber-600'}`} />
                 <span>Format Painter</span>
               </button>
             </div>
