@@ -214,26 +214,31 @@ html[data-drawing-shape] .tiptap * {
   box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.03);
 }
 
-/* Shape Node & Resize Handles with Square / Flow Text Wrapping */
+/* Shape & Picture Nodes & Resize Handles with Square / Flow Text Wrapping */
+/* Top and bottom margin are strictly 0 so floated shapes and pictures adhere exactly to line-heights without excess downward lines */
 .word-shape-block,
-.word-shape-inline {
+.word-shape-inline,
+.word-image-block,
+.word-image-inline {
   float: left;
-  margin: 4px 16px 8px 0;
+  margin: 0 16px 0 0;
   position: relative;
   user-select: none;
   display: block;
 }
 
-.word-shape-inline.wrap-right {
+.word-shape-inline.wrap-right,
+.word-image-inline.wrap-right {
   float: right;
-  margin: 4px 0 8px 16px;
+  margin: 0 0 0 16px;
 }
 
-.word-shape-inline.wrap-inline {
+.word-shape-inline.wrap-inline,
+.word-image-inline.wrap-inline {
   float: none;
   display: inline-block;
   vertical-align: middle;
-  margin: 4px;
+  margin: 0 8px;
 }
 
 .tiptap p {
@@ -247,20 +252,26 @@ html[data-drawing-shape] .tiptap * {
 .word-shape-block.is-selected,
 .word-shape-block.ProseMirror-selectednode,
 .word-shape-inline.is-selected,
-.word-shape-inline.ProseMirror-selectednode {
-  outline: 1.5px solid #185abd;
+.word-shape-inline.ProseMirror-selectednode,
+.word-image-block.is-selected,
+.word-image-block.ProseMirror-selectednode,
+.word-image-inline.is-selected,
+.word-image-inline.ProseMirror-selectednode {
+  outline: 2px solid #185abd;
   outline-offset: 2px;
 }
 
-.shape-resize-handle {
+.shape-resize-handle,
+.image-resize-handle {
   position: absolute;
   width: 8px;
   height: 8px;
   background-color: #ffffff;
   border: 1.5px solid #185abd;
   border-radius: 1px;
-  z-index: 10;
+  z-index: 20;
   display: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 .word-shape-block:hover .shape-resize-handle,
@@ -268,7 +279,13 @@ html[data-drawing-shape] .tiptap * {
 .word-shape-block.ProseMirror-selectednode .shape-resize-handle,
 .word-shape-inline:hover .shape-resize-handle,
 .word-shape-inline.is-selected .shape-resize-handle,
-.word-shape-inline.ProseMirror-selectednode .shape-resize-handle {
+.word-shape-inline.ProseMirror-selectednode .shape-resize-handle,
+.word-image-block:hover .image-resize-handle,
+.word-image-block.is-selected .image-resize-handle,
+.word-image-block.ProseMirror-selectednode .image-resize-handle,
+.word-image-inline:hover .image-resize-handle,
+.word-image-inline.is-selected .image-resize-handle,
+.word-image-inline.ProseMirror-selectednode .image-resize-handle {
   display: block;
 }
 

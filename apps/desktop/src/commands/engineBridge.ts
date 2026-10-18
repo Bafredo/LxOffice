@@ -271,3 +271,159 @@ export const invokeCheckSpelling = async (text: string): Promise<SpellcheckIssue
 
   return issues;
 };
+
+export interface GradientStop {
+  offset: number; // 0.0 - 1.0
+  color: string;
+}
+
+export interface GradientConfig {
+  gradient_type: 'linear' | 'radial';
+  angle_deg: number;
+  stops: GradientStop[];
+}
+
+export interface ImageFilterConfig {
+  brightness: number; // 100 default
+  contrast: number; // 100 default
+  grayscale: number; // 0 default
+  sepia: number; // 0 default
+  blur_px: number; // 0 default
+  opacity: number; // 100 default
+}
+
+export interface ShapeGraphicsInput {
+  shape_id: string;
+  fill_type: 'solid' | 'gradient' | 'picture' | 'none';
+  fill_color?: string;
+  gradient?: GradientConfig;
+  image_url?: string;
+  stroke_color: string;
+  stroke_width: number;
+  stroke_style: 'solid' | 'dashed' | 'dotted';
+  shadow: boolean;
+  opacity: number;
+}
+
+export interface ShapeGraphicsResult {
+  svg_defs: string;
+  fill_attribute: string;
+  stroke_dasharray: string;
+  filter_style: string;
+  css_fill: string;
+}
+
+export const angleToSvgCoords = (angleDeg: number): [number, number, number, number] => {
+  const rad = (angleDeg * Math.PI) / 180;
+  const dx = Math.sin(rad);
+  const dy = -Math.cos(rad);
+  const x1 = Math.max(0, Math.min(100, 50 - dx * 50));
+  const y1 = Math.max(0, Math.min(100, 50 - dy * 50));
+  const x2 = Math.max(0, Math.min(100, 50 + dx * 50));
+  const y2 = Math.max(0, Math.min(100, 50 + dy * 50));
+  return [Number(x1.toFixed(1)), Number(y1.toFixed(1)), Number(x2.toFixed(1)), Number(y2.toFixed(1))];
+};
+
+export const invokeComputeShapeGraphics = async (
+  input: ShapeGraphicsInput
+): Promise<ShapeGraphicsResult> => {
+  if (isTauri()) {
+    try {
+      return await invoke<ShapeGraphicsResult>('compute_shape_graphics', { input });
+    } catch (err) {
+      console.warn('Native shape graphics failed, fallback to TS renderer:', err);
+    }
+  }
+
+  // TypeScript fallback
+  const shapeId = input.shape_id.trim() || 'lx-shape-fill';
+  let svgDefs = '';
+  let fillAttribute = input.fill_color || '#eaf2fc';
+  let cssFill = input.fill_color || '#eaf2fc';
+
+  if (input.fill_type === 'gradient') {
+    const gradId = `grad-${shapeId}`;
+    const grad = input.gradient || {
+      gradient_type: 'linear',
+      angle_deg: 90,
+      stops: [
+        { offset: 0, color: '#3b82f6' },
+        { offset: 1, color: '#1d4ed8' },
+      ],
+    };
+
+    if (grad.gradient_type === 'radial') {
+      const stopsXml = grad.stops
+        .map((s) => `<stop offset="${(s.offset * 100).toFixed(1)}%" stop-color="${s.color}" />`)
+        .join('');
+      svgDefs = `<radialGradient id="${gradId}" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">${stopsXml}</radialGradient>`;
+    } else {
+      const [x1, y1, x2, y2] = angleToSvgCoords(grad.angle_deg);
+      const stopsXml = grad.stops
+        .map((s) => `<stop offset="${(s.offset * 100).toFixed(1)}%" stop-color="${s.color}" />`)
+        .join('');
+      svgDefs = `<linearGradient id="${gradId}" x1="${x1}%" y1="${y1}%" x2="${x2}%" y2="${y2}%">${stopsXml}</linearGradient>`;
+    }
+    fillAttribute = `url(#${gradId})`;
+    const stopStrs = grad.stops.map((s) => `${s.color} ${(s.offset * 100).toFixed(0)}%`).join(', ');
+    cssFill = `linear-gradient(${grad.angle_deg}deg, ${stopStrs})`;
+  } else if (input.fill_type === 'picture') {
+    const patternId = `pat-${shapeId}`;
+    const imgUrl = input.image_url || '';
+    svgDefs = `<pattern id="${patternId}" patternUnits="userSpaceOnUse" width="100%" height="100%" viewBox="0 0 100 100"><image href="${imgUrl}" x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid slice" /></pattern>`;
+    fillAttribute = `url(#${patternId})`;
+    cssFill = `url('${imgUrl}') center/cover no-repeat`;
+  } else if (input.fill_type === 'none') {
+    fillAttribute = 'transparent';
+    cssFill = 'transparent';
+  }
+
+  let strokeDasharray = 'none';
+  if (input.stroke_style === 'dashed') {
+    const dash = Math.max(4, input.stroke_width * 3);
+    const gap = Math.max(3, input.stroke_width * 2);
+    strokeDasharray = `${dash},${gap}`;
+  } else if (input.stroke_style === 'dotted') {
+    const dot = Math.max(1.5, input.stroke_width);
+    const gap = Math.max(3, input.stroke_width * 2);
+    strokeDasharray = `${dot},${gap}`;
+  }
+
+  let filterStyle = '';
+  if (input.shadow) {
+    filterStyle += 'drop-shadow(2px 4px 6px rgba(0, 0, 0, 0.25)) ';
+  }
+  if (Math.abs(input.opacity - 100) > 0.01 && input.opacity < 100) {
+    filterStyle += `opacity(${(input.opacity / 100).toFixed(2)}) `;
+  }
+
+  return {
+    svg_defs: svgDefs,
+    fill_attribute: fillAttribute,
+    stroke_dasharray: strokeDasharray,
+    filter_style: filterStyle.trim(),
+    css_fill: cssFill,
+  };
+};
+
+export const invokeComputeImageFilters = async (config: ImageFilterConfig): Promise<string> => {
+  if (isTauri()) {
+    try {
+      return await invoke<string>('compute_image_filters', { config });
+    } catch (err) {
+      console.warn('Native image filter calculation failed, fallback to TS generator:', err);
+    }
+  }
+
+  const filters: string[] = [];
+  if (Math.abs(config.brightness - 100) > 0.1) filters.push(`brightness(${config.brightness.toFixed(0)}%)`);
+  if (Math.abs(config.contrast - 100) > 0.1) filters.push(`contrast(${config.contrast.toFixed(0)}%)`);
+  if (config.grayscale > 0.1) filters.push(`grayscale(${config.grayscale.toFixed(0)}%)`);
+  if (config.sepia > 0.1) filters.push(`sepia(${config.sepia.toFixed(0)}%)`);
+  if (config.blur_px > 0.05) filters.push(`blur(${config.blur_px.toFixed(1)}px)`);
+  if (Math.abs(config.opacity - 100) > 0.1 && config.opacity < 100) {
+    filters.push(`opacity(${config.opacity.toFixed(0)}%)`);
+  }
+
+  return filters.length === 0 ? 'none' : filters.join(' ');
+};

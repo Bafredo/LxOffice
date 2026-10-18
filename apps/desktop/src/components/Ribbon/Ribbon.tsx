@@ -5,6 +5,8 @@ import { HomeTab } from './HomeTab';
 import { InsertTab } from './InsertTab';
 import { LayoutTab } from './LayoutTab';
 import { ViewTab } from './ViewTab';
+import { PictureFormatTab } from './PictureFormatTab';
+import { ShapeFormatTab } from './ShapeFormatTab';
 import { SpecRibbonTab } from './SpecCommands';
 import { SpecCommand } from '../../specCatalog';
 import { RibbonTab, PageSetup, ViewMode } from '../../types';
@@ -46,6 +48,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [inTable, setInTable] = useState(false);
   const [inPicture, setInPicture] = useState(false);
+  const [inShape, setInShape] = useState(false);
   const [showContextual, setShowContextual] = useState(false);
   const contextualTrigger = React.useRef<HTMLButtonElement>(null);
   const ribbonRef = React.useRef<HTMLDivElement>(null);
@@ -62,8 +65,19 @@ export const Ribbon: React.FC<RibbonProps> = ({
   useEffect(() => {
     if (!editor) return;
     const updateContext = () => {
-      setInTable(editor.isActive('table'));
-      setInPicture(editor.isActive('image'));
+      const tableActive = editor.isActive('table');
+      const pictureActive = editor.isActive('image');
+      const shapeActive = editor.isActive('shape');
+
+      setInTable(tableActive);
+      setInPicture(pictureActive);
+      setInShape(shapeActive);
+
+      if (shapeActive) {
+        setActiveTab((prev) => (prev !== 'shape-format' ? 'shape-format' : prev));
+      } else if (pictureActive) {
+        setActiveTab((prev) => (prev !== 'picture-format' ? 'picture-format' : prev));
+      }
     };
     updateContext();
     editor.on('selectionUpdate', updateContext);
@@ -107,7 +121,8 @@ export const Ribbon: React.FC<RibbonProps> = ({
   const overflowTabs = tabs.filter((tab) => !visibleTabs.some((visible) => visible.id === tab.id));
   const activeContextualTab = contextualTabs.find((tab) => tab.id === activeTab);
   const showTableTabs = inTable && !compact;
-  const showPictureTab = inPicture && !compact;
+  const showPictureTab = (inPicture || activeTab === 'picture-format') && !compact;
+  const showShapeTab = (inShape || activeTab === 'shape-format') && !compact;
 
   return (
     <div ref={ribbonRef} className="app-ribbon flex flex-col bg-[#f3f2f1] border-b border-[#e5e5e5] select-none text-xs">
@@ -142,9 +157,47 @@ export const Ribbon: React.FC<RibbonProps> = ({
               </button>
             );
           })}
-          {activeContextualTab && <button onClick={() => setActiveTab(activeContextualTab.id)} className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 bg-white text-purple-800 font-semibold">{activeContextualTab.label}</button>}
-          {showTableTabs && contextualTabs.slice(0, 2).filter((tab) => tab.id !== activeTab).map((tab) => <button key={tab.id} onClick={() => setActiveTab(tab.id)} className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 text-purple-700 hover:bg-purple-50">{tab.label}</button>)}
-          {showPictureTab && activeTab !== 'picture-format' && <button onClick={() => setActiveTab('picture-format')} className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 text-purple-700 hover:bg-purple-50">Picture Format</button>}
+          {showShapeTab && (
+            <button
+              onClick={() => setActiveTab('shape-format')}
+              className={`px-2.5 py-1.5 text-xs border-t-2 border-blue-600 whitespace-nowrap shrink-0 font-medium ${
+                activeTab === 'shape-format'
+                  ? 'bg-white text-[#185abd] font-semibold shadow-sm'
+                  : 'text-blue-700 hover:bg-blue-50'
+              }`}
+            >
+              Shape Format
+            </button>
+          )}
+          {showPictureTab && (
+            <button
+              onClick={() => setActiveTab('picture-format')}
+              className={`px-2.5 py-1.5 text-xs border-t-2 border-violet-600 whitespace-nowrap shrink-0 font-medium ${
+                activeTab === 'picture-format'
+                  ? 'bg-white text-violet-700 font-semibold shadow-sm'
+                  : 'text-violet-700 hover:bg-violet-50'
+              }`}
+            >
+              Picture Format
+            </button>
+          )}
+          {activeContextualTab && !['shape-format', 'picture-format'].includes(activeContextualTab.id) && (
+            <button
+              onClick={() => setActiveTab(activeContextualTab.id)}
+              className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 bg-white text-purple-800 font-semibold"
+            >
+              {activeContextualTab.label}
+            </button>
+          )}
+          {showTableTabs && contextualTabs.slice(0, 2).filter((tab) => tab.id !== activeTab).map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className="px-2 py-1.5 text-xs border-t-2 border-purple-500 whitespace-nowrap shrink-0 text-purple-700 hover:bg-purple-50"
+            >
+              {tab.label}
+            </button>
+          ))}
           <div className="relative shrink-0">
             <button ref={contextualTrigger} onClick={() => setShowContextual(!showContextual)} className="px-2 py-1.5 text-xs text-slate-600 hover:bg-slate-100 whitespace-nowrap" aria-label={medium ? 'More ribbon tabs' : 'Contextual tabs'}>{medium ? 'More ▾' : 'Contextual ▾'}</button>
             <AnchoredPopover anchor={contextualTrigger.current} open={showContextual} onClose={() => setShowContextual(false)} className="w-44 max-h-[70vh] overflow-y-auto py-1">
@@ -184,7 +237,11 @@ export const Ribbon: React.FC<RibbonProps> = ({
               onChangeZoom={onChangeZoom}
             />
           )}
-          {!['home', 'insert', 'layout', 'view'].includes(activeTab) && <SpecRibbonTab tab={activeTab} onBrowse={(item) => onBrowseCommands(activeTab, item)} />}
+          {activeTab === 'picture-format' && <PictureFormatTab editor={editor} />}
+          {activeTab === 'shape-format' && <ShapeFormatTab editor={editor} />}
+          {!['home', 'insert', 'layout', 'view', 'picture-format', 'shape-format'].includes(activeTab) && (
+            <SpecRibbonTab tab={activeTab} onBrowse={(item) => onBrowseCommands(activeTab, item)} />
+          )}
         </div>
       )}
     </div>

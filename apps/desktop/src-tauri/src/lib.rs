@@ -107,6 +107,18 @@ fn check_document_spelling(text: String) -> Vec<SpellcheckIssue> {
     engine::proofing::spellcheck::check_spelling(&text)
 }
 
+#[tauri::command]
+fn compute_shape_graphics(
+    input: engine::graphics::ShapeGraphicsInput,
+) -> engine::graphics::ShapeGraphicsResult {
+    engine::graphics::generate_shape_graphics(&input)
+}
+
+#[tauri::command]
+fn compute_image_filters(config: engine::graphics::ImageFilterConfig) -> String {
+    engine::graphics::compute_image_filter_css(&config)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -120,6 +132,8 @@ pub fn run() {
             import_docx,
             paginate_document,
             check_document_spelling,
+            compute_shape_graphics,
+            compute_image_filters,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

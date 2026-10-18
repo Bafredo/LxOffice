@@ -14,7 +14,7 @@ import TableHeader from '@tiptap/extension-table-header';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import Placeholder from '@tiptap/extension-placeholder';
-import ImageExtension from '@tiptap/extension-image';
+import { ResizableImageExtension } from './extensions/ResizableImageExtension';
 import Link from '@tiptap/extension-link';
 import { FontSize } from './extensions/FontSize';
 import { StyledUnderline } from './extensions/StyledUnderline';
@@ -128,7 +128,7 @@ export const App: React.FC = () => {
       Placeholder.configure({
         placeholder: 'Start writing or press "/" for commands...',
       }),
-      ImageExtension.configure({ allowBase64: true }),
+      ResizableImageExtension,
       Link.configure({
         openOnClick: false,
         HTMLAttributes: {
