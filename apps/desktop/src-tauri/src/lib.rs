@@ -134,6 +134,31 @@ fn read_document_file_native(path: String) -> Result<engine::fs::ReadDocumentRes
     engine::fs::read_document_file_native(&path)
 }
 
+#[tauri::command]
+fn save_document_file_native(
+    path: String,
+    content: String,
+    title: String,
+    paper_size: Option<String>,
+    orientation: Option<String>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    margin_left_pt: Option<f32>,
+    margin_right_pt: Option<f32>,
+) -> Result<String, String> {
+    engine::fs::save_document_file_native(
+        &path,
+        &content,
+        &title,
+        paper_size.as_deref(),
+        orientation.as_deref(),
+        margin_top_pt,
+        margin_bottom_pt,
+        margin_left_pt,
+        margin_right_pt,
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -159,6 +184,7 @@ pub fn run() {
             get_system_locations,
             list_directory,
             read_document_file_native,
+            save_document_file_native,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

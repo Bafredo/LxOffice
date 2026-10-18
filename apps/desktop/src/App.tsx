@@ -306,7 +306,7 @@ export const App: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [settings.autoSaveEnabled, settings.autoSaveIntervalSec, editor, metadata.filePath, metadata.title, pageSetup]);
 
-  const handleSave = async (saveAs = false): Promise<boolean> => {
+  const handleSave = async (saveAs = false, targetPath?: string): Promise<boolean> => {
     if (!editor || saveInProgress.current) return false;
     saveInProgress.current = true;
     const content = editor.getHTML();
@@ -318,7 +318,8 @@ export const App: React.FC = () => {
       savedAt: new Date().toISOString(),
     };
     try {
-      const path = await saveDocumentFile(docData, metadata.filePath, saveAs);
+      const pathToUse = targetPath || metadata.filePath;
+      const path = await saveDocumentFile(docData, pathToUse, saveAs && !targetPath);
       if (!path) return false;
       const saved = editor.getHTML() === content;
       dirtyRef.current = !saved;
@@ -338,8 +339,8 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleSaveAs = () => {
-    void handleSave(true);
+  const handleSaveAs = (targetPath?: string): Promise<boolean> => {
+    return handleSave(true, targetPath);
   };
 
   const handleNewDocument = (template: DocumentTemplate = 'blank'): boolean => {
@@ -601,8 +602,8 @@ export const App: React.FC = () => {
         onOpenDocument={handleOpenDocument}
         onOpenDocumentFromPath={handleOpenDocumentFromPath}
         onOpenRecentDocument={handleOpenRecentDocument}
-        onSaveDocument={() => { void handleSave(); }}
-        onSaveAsDocument={handleSaveAs}
+        onSaveDocument={() => handleSave(false)}
+        onSaveAsDocument={(targetPath) => handleSave(true, targetPath)}
         onPrintDocument={handlePrint}
         onExportPdf={handleExportPdf}
         onBrowseFileCommands={() => { setCommandTab('file'); setCommandSelection(null); setCommandBrowserOpen(true); }}

@@ -598,3 +598,26 @@ export const invokeReadDocumentFileNative = async (path: string): Promise<ReadDo
     is_docx: path.toLowerCase().endsWith('.docx'),
   };
 };
+
+export const invokeSaveDocumentFileNative = async (
+  path: string,
+  content: string,
+  title: string,
+  pageSetup?: PageSetup
+): Promise<string> => {
+  if (isTauri()) {
+    return await invoke<string>('save_document_file_native', {
+      path,
+      content,
+      title,
+      paperSize: pageSetup?.paperSize,
+      orientation: pageSetup?.orientation,
+      marginTopPt: pageSetup?.margins ? pageSetup.margins.top * 0.75 : undefined,
+      marginBottomPt: pageSetup?.margins ? pageSetup.margins.bottom * 0.75 : undefined,
+      marginLeftPt: pageSetup?.margins ? pageSetup.margins.left * 0.75 : undefined,
+      marginRightPt: pageSetup?.margins ? pageSetup.margins.right * 0.75 : undefined,
+    });
+  }
+
+  return path;
+};

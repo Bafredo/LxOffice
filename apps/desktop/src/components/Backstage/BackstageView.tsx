@@ -91,8 +91,8 @@ interface BackstageViewProps {
   onOpenDocument: () => void;
   onOpenDocumentFromPath?: (path: string) => void;
   onOpenRecentDocument?: (doc: RecentDocumentItem | CloudDocument) => void;
-  onSaveDocument: () => void;
-  onSaveAsDocument: () => void;
+  onSaveDocument: () => Promise<boolean> | void;
+  onSaveAsDocument: (targetPath?: string) => Promise<boolean> | void;
   onPrintDocument: () => void;
   onExportPdf: () => void;
   onBrowseFileCommands: () => void;
@@ -125,6 +125,18 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
   const [recentSearch, setRecentSearch] = useState('');
   const [recentFilter, setRecentFilter] = useState<'all' | 'pinned'>('all');
   const [recents, setRecents] = useState<RecentDocumentItem[]>([]);
+
+  // Save As State
+  const [saveAsFileName, setSaveAsFileName] = useState(metadata.title || 'Document');
+  const [saveAsFormat, setSaveAsFormat] = useState<'docx' | 'osdoc' | 'json' | 'txt'>('docx');
+  const [saveAsSaving, setSaveAsSaving] = useState(false);
+  const [saveAsMessage, setSaveAsMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (metadata.title) {
+      setSaveAsFileName(metadata.title);
+    }
+  }, [metadata.title]);
 
   // This PC Directory Browser State
   const [systemLocations, setSystemLocations] = useState<SystemLocations | null>(null);
@@ -177,7 +189,10 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen && activeBackstageTab === 'open' && openSubTab === 'thispc') {
+    if (
+      isOpen &&
+      ((activeBackstageTab === 'open' && openSubTab === 'thispc') || activeBackstageTab === 'saveas')
+    ) {
       if (!systemLocations) {
         invokeGetSystemLocations().then((locs) => {
           setSystemLocations(locs);
@@ -191,6 +206,61 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
       }
     }
   }, [isOpen, activeBackstageTab, openSubTab, systemLocations]);
+
+  const handleSaveAsConfirm = async () => {
+    if (!saveAsFileName.trim()) return;
+    setSaveAsSaving(true);
+    setSaveAsMessage(null);
+    try {
+      let finalName = saveAsFileName.trim();
+      const expectedExt = `.${saveAsFormat}`;
+      if (!finalName.toLowerCase().endsWith(expectedExt)) {
+        finalName = finalName.replace(/\.[a-zA-Z0-9]+$/, '') + expectedExt;
+      }
+      const targetDir = currentBrowsePath || (systemLocations ? systemLocations.documents : '');
+      const fullPath = targetDir ? `${targetDir.replace(/\/+$/, '')}/${finalName}` : undefined;
+      const ok = await onSaveAsDocument(fullPath);
+      if (ok !== false) {
+        onClose();
+      }
+    } catch (err) {
+      setSaveAsMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSaveAsSaving(false);
+    }
+  };
+
+  const handleBrowseOsSaveDialog = async () => {
+    setSaveAsSaving(true);
+    setSaveAsMessage(null);
+    try {
+      const ok = await onSaveAsDocument(undefined);
+      if (ok !== false) {
+        onClose();
+      }
+    } catch (err) {
+      setSaveAsMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSaveAsSaving(false);
+    }
+  };
+
+  const handleSaveDocumentClick = async () => {
+    if (metadata.filePath) {
+      const ok = await onSaveDocument();
+      if (ok !== false) {
+        onClose();
+      }
+    } else {
+      setActiveBackstageTab('saveas');
+    }
+  };
 
   const handleEntryClick = (entry: FsEntry) => {
     if (entry.is_dir) {
@@ -390,10 +460,7 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
               <div className="h-[1px] bg-white/20 my-2 mx-4" />
 
               <button
-                onClick={() => {
-                  onSaveDocument();
-                  onClose();
-                }}
+                onClick={handleSaveDocumentClick}
                 className="flex items-center space-x-3 px-6 py-2.5 text-left hover:bg-white/10 transition-colors"
               >
                 <Save className="w-4 h-4" />
@@ -401,10 +468,12 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
               </button>
 
               <button
-                onClick={() => {
-                  onSaveAsDocument();
-                }}
-                className="flex items-center space-x-3 px-6 py-2.5 text-left hover:bg-white/10 transition-colors"
+                onClick={() => setActiveBackstageTab('saveas')}
+                className={`flex items-center space-x-3 px-6 py-2.5 text-left transition-colors ${
+                  activeBackstageTab === 'saveas'
+                    ? 'bg-[#185abd] font-semibold border-l-4 border-white'
+                    : 'hover:bg-white/10'
+                }`}
               >
                 <Save className="w-4 h-4" />
                 <span>Save As</span>
@@ -1083,6 +1152,301 @@ export const BackstageView: React.FC<BackstageViewProps> = ({
                     )}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* SAVE AS TAB */}
+          {activeBackstageTab === 'saveas' && (
+            <div className="flex-1 flex flex-col overflow-hidden bg-white">
+              {/* Top Title & Header */}
+              <div className="p-8 pb-4 border-b border-slate-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h1 className="text-2xl font-light text-slate-800">Save As</h1>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Choose a folder on this PC, select a file format, and save your document.
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleBrowseOsSaveDialog}
+                    disabled={saveAsSaving}
+                    className="px-4 py-2 border border-slate-300 hover:border-slate-400 bg-white text-slate-700 text-xs font-semibold rounded shadow-sm hover:bg-slate-50 transition-colors flex items-center space-x-2"
+                  >
+                    <FolderOpen className="w-4 h-4 text-[#185abd]" />
+                    <span>Browse with System Dialog</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Middle: Explorer & File Listing */}
+              <div className="flex-1 overflow-y-auto p-8 space-y-4">
+                {saveAsMessage && (
+                  <div
+                    className={`p-3 rounded text-xs flex items-center space-x-2 ${
+                      saveAsMessage.type === 'error'
+                        ? 'bg-red-50 text-red-700 border border-red-200'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    }`}
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{saveAsMessage.text}</span>
+                  </div>
+                )}
+
+                {/* Quick Access Location Pills */}
+                {systemLocations && (
+                  <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
+                      Quick:
+                    </span>
+                    {[
+                      { label: 'Documents', path: systemLocations.documents, icon: FileText },
+                      { label: 'Desktop', path: systemLocations.desktop, icon: Monitor },
+                      { label: 'Downloads', path: systemLocations.downloads, icon: Download },
+                      { label: 'Home', path: systemLocations.home, icon: HomeIcon },
+                      { label: 'Project', path: systemLocations.current_dir, icon: FolderOpen },
+                      { label: 'Root (/)', path: systemLocations.root, icon: HardDrive },
+                    ].map((loc) => {
+                      const isActive = currentBrowsePath === loc.path;
+                      const IconComp = loc.icon;
+                      return (
+                        <button
+                          key={loc.label}
+                          onClick={() => loadDirectory(loc.path)}
+                          className={`px-2.5 py-1 rounded-full border flex items-center space-x-1.5 shrink-0 transition-all ${
+                            isActive
+                              ? 'bg-[#185abd] text-white border-[#185abd] font-medium shadow-sm'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                          }`}
+                        >
+                          <IconComp className="w-3 h-3" />
+                          <span>{loc.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Path & Breadcrumbs Navigation Bar */}
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-3 shadow-sm">
+                  <div className="flex items-center space-x-1.5 min-w-0 flex-1">
+                    <button
+                      onClick={() => {
+                        if (directoryListing?.parent_path) {
+                          loadDirectory(directoryListing.parent_path);
+                        }
+                      }}
+                      disabled={!directoryListing?.parent_path}
+                      className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-40 disabled:hover:bg-transparent text-slate-600 transition-colors shrink-0"
+                      title="Go Up to Parent Directory"
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => loadDirectory(currentBrowsePath)}
+                      disabled={browseLoading}
+                      className="p-1.5 rounded hover:bg-slate-200 text-slate-600 transition-colors shrink-0"
+                      title="Refresh Folder"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${browseLoading ? 'animate-spin text-[#185abd]' : ''}`} />
+                    </button>
+
+                    {/* Breadcrumbs Trail */}
+                    <div className="flex items-center space-x-1 text-xs overflow-x-auto min-w-0 px-1 py-0.5">
+                      {getBreadcrumbSegments(currentBrowsePath).map((seg, idx, arr) => {
+                        const isLast = idx === arr.length - 1;
+                        return (
+                          <React.Fragment key={seg.path}>
+                            <button
+                              onClick={() => loadDirectory(seg.path)}
+                              className={`px-1.5 py-0.5 rounded transition-colors whitespace-nowrap ${
+                                isLast
+                                  ? 'font-bold text-[#185abd] bg-blue-50/70'
+                                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'
+                              }`}
+                            >
+                              {seg.label}
+                            </button>
+                            {!isLast && <span className="text-slate-300 select-none">/</span>}
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Filter Search */}
+                  <div className="relative shrink-0">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                    <input
+                      type="text"
+                      placeholder="Filter folder..."
+                      value={browseSearch}
+                      onChange={(e) => setBrowseSearch(e.target.value)}
+                      className="text-xs border border-slate-300 rounded-md pl-8 pr-3 py-1 w-40 focus:outline-none focus:ring-1 focus:ring-[#185abd] bg-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Directory Contents Table */}
+                <div className="border border-slate-200 rounded-lg overflow-hidden bg-white shadow-sm">
+                  {browseError && (
+                    <div className="p-4 bg-red-50 text-red-700 flex items-center justify-between text-xs border-b border-red-200">
+                      <div className="flex items-center space-x-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{browseError}</span>
+                      </div>
+                      {systemLocations && (
+                        <button
+                          onClick={() => loadDirectory(systemLocations.documents || systemLocations.home)}
+                          className="px-3 py-1 bg-white border border-red-300 text-red-700 rounded hover:bg-red-100 font-medium"
+                        >
+                          Go to Documents
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {browseLoading && (
+                    <div className="py-12 flex flex-col items-center justify-center text-slate-400 space-y-2">
+                      <Loader2 className="w-6 h-6 animate-spin text-[#185abd]" />
+                      <span className="text-xs">Reading folder contents...</span>
+                    </div>
+                  )}
+
+                  {!browseLoading && !browseError && directoryListing && (
+                    <div>
+                      {/* Table Header */}
+                      <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider select-none">
+                        <div className="col-span-6">Name</div>
+                        <div className="col-span-3">Type</div>
+                        <div className="col-span-1 text-right">Size</div>
+                        <div className="col-span-2 text-right">Date Modified</div>
+                      </div>
+
+                      {/* Table Body */}
+                      <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
+                        {directoryListing.entries.filter((e) =>
+                          browseSearch ? e.name.toLowerCase().includes(browseSearch.toLowerCase()) : true
+                        ).length === 0 ? (
+                          <div className="text-center py-10 text-slate-400 text-xs">
+                            No matching items in this directory.
+                          </div>
+                        ) : (
+                          directoryListing.entries
+                            .filter((e) =>
+                              browseSearch ? e.name.toLowerCase().includes(browseSearch.toLowerCase()) : true
+                            )
+                            .map((entry) => {
+                              const isDoc = entry.is_supported_document;
+                              return (
+                                <div
+                                  key={entry.path}
+                                  onClick={() => {
+                                    if (entry.is_dir) {
+                                      loadDirectory(entry.path);
+                                    } else {
+                                      // Pre-fill file name when an existing file is clicked
+                                      setSaveAsFileName(entry.name.replace(/\.[^/.]+$/, ''));
+                                      const ext = (entry.extension || '').toLowerCase();
+                                      if (ext === 'docx') setSaveAsFormat('docx');
+                                      else if (ext === 'osdoc') setSaveAsFormat('osdoc');
+                                      else if (ext === 'json') setSaveAsFormat('json');
+                                      else if (ext === 'txt') setSaveAsFormat('txt');
+                                    }
+                                  }}
+                                  className={`grid grid-cols-12 gap-2 px-4 py-2 text-xs items-center cursor-pointer transition-colors ${
+                                    entry.is_dir
+                                      ? 'hover:bg-amber-50/60 text-slate-800'
+                                      : isDoc
+                                      ? 'hover:bg-blue-50/60 text-slate-800 font-medium'
+                                      : 'hover:bg-slate-50 text-slate-500'
+                                  }`}
+                                >
+                                  <div className="col-span-6 flex items-center space-x-2.5 min-w-0 pr-2">
+                                    {entry.is_dir ? (
+                                      <Folder className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+                                    ) : (
+                                      <FileText className="w-4 h-4 text-[#185abd] shrink-0" />
+                                    )}
+                                    <span className="truncate">{entry.name}</span>
+                                  </div>
+                                  <div className="col-span-3 text-slate-400 text-[11px] truncate">
+                                    {entry.is_dir
+                                      ? 'File Folder'
+                                      : entry.extension
+                                      ? `${entry.extension.toUpperCase()} File`
+                                      : 'File'}
+                                  </div>
+                                  <div className="col-span-1 text-right text-slate-400 text-[11px]">
+                                    {entry.is_dir ? '--' : formatFileSize(entry.size)}
+                                  </div>
+                                  <div className="col-span-2 text-right text-slate-400 text-[11px]">
+                                    {formatDate(entry.modified_ms)}
+                                  </div>
+                                </div>
+                              );
+                            })
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom: Save Bar (File Name, Type, Save & Cancel Buttons) */}
+              <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-inner">
+                <div className="flex-1 flex flex-col sm:flex-row items-center gap-3">
+                  <div className="flex items-center space-x-2 w-full sm:w-auto flex-1">
+                    <label className="text-xs font-semibold text-slate-700 whitespace-nowrap">File name:</label>
+                    <input
+                      type="text"
+                      value={saveAsFileName}
+                      onChange={(e) => setSaveAsFileName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleSaveAsConfirm();
+                        }
+                      }}
+                      className="text-xs border border-slate-300 rounded px-3 py-1.5 flex-1 focus:outline-none focus:ring-1 focus:ring-[#185abd] bg-white font-medium text-slate-800"
+                      placeholder="Document title"
+                    />
+                  </div>
+
+                  <div className="flex items-center space-x-2 w-full sm:w-auto shrink-0">
+                    <label className="text-xs font-semibold text-slate-700 whitespace-nowrap">Save as type:</label>
+                    <select
+                      value={saveAsFormat}
+                      onChange={(e) => setSaveAsFormat(e.target.value as any)}
+                      className="text-xs border border-slate-300 rounded px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#185abd] bg-white font-medium text-slate-800"
+                    >
+                      <option value="docx">Word Document (*.docx)</option>
+                      <option value="osdoc">LxOffice Document (*.osdoc)</option>
+                      <option value="json">JSON Document (*.json)</option>
+                      <option value="txt">Plain Text Document (*.txt)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 shrink-0 justify-end">
+                  <button
+                    onClick={handleSaveAsConfirm}
+                    disabled={saveAsSaving || !saveAsFileName.trim()}
+                    className="px-6 py-2 bg-[#185abd] hover:bg-[#12458a] text-white text-xs font-semibold rounded disabled:opacity-50 transition-colors flex items-center space-x-1.5 shadow-sm"
+                  >
+                    {saveAsSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>Save</span>
+                  </button>
+
+                  <button
+                    onClick={onClose}
+                    className="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium rounded transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </div>
           )}

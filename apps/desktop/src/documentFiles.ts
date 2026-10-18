@@ -126,37 +126,56 @@ export const saveDocumentFile = async (
 ): Promise<string | null> => {
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
-    const { writeTextFile, writeFile } = await import('@tauri-apps/plugin-fs');
     const path = !saveAs && currentPath ? currentPath : await save({
       defaultPath: `${documentData.title || 'Document'}.docx`,
       filters: [
         { name: 'Microsoft Word Document (*.docx)', extensions: ['docx'] },
         { name: 'LxOffice Document (*.osdoc)', extensions: ['osdoc'] },
+        { name: 'JSON Document (*.json)', extensions: ['json'] },
+        { name: 'Plain Text Document (*.txt)', extensions: ['txt'] },
       ],
     });
     if (!path) return null;
 
-    if (path.toLowerCase().endsWith('.docx')) {
-      const docxBytes = await invokeExportDocx(documentData.content, documentData.title, documentData.pageSetup);
-      await writeFile(path, docxBytes);
+    try {
+      const { invokeSaveDocumentFileNative } = await import('./commands/engineBridge');
+      await invokeSaveDocumentFileNative(
+        path,
+        path.toLowerCase().endsWith('.osdoc') || path.toLowerCase().endsWith('.json')
+          ? serializeDocument(documentData)
+          : documentData.content,
+        documentData.title,
+        documentData.pageSetup
+      );
+      return path;
+    } catch (nativeErr) {
+      console.warn('Native save failed, attempting plugin-fs fallback:', nativeErr);
+      const { writeTextFile, writeFile } = await import('@tauri-apps/plugin-fs');
+      if (path.toLowerCase().endsWith('.docx')) {
+        const docxBytes = await invokeExportDocx(documentData.content, documentData.title, documentData.pageSetup);
+        await writeFile(path, docxBytes);
+        return path;
+      }
+      const payload = serializeDocument(documentData);
+      await writeTextFile(path, payload);
       return path;
     }
-
-    const payload = serializeDocument(documentData);
-    await writeTextFile(path, payload);
-    return path;
   }
 
   // Browser download fallback
-  const isDocx = (currentPath || '').toLowerCase().endsWith('.docx');
-  if (isDocx) {
-    const bytes = await invokeExportDocx(documentData.content, documentData.title, documentData.pageSetup);
-    const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  const downloadName = currentPath
+    ? fileNameFromPath(currentPath)
+    : `${documentData.title || 'Document'}.docx`;
+  const lowerName = downloadName.toLowerCase();
+
+  if (lowerName.endsWith('.osdoc') || lowerName.endsWith('.json')) {
+    const payload = serializeDocument(documentData);
+    const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     try {
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${documentData.title || 'Document'}.docx`;
+      link.download = downloadName;
       link.click();
       return link.download;
     } finally {
@@ -164,13 +183,31 @@ export const saveDocumentFile = async (
     }
   }
 
-  const payload = serializeDocument(documentData);
-  const blob = new Blob([payload], { type: 'application/json' });
+  if (lowerName.endsWith('.txt')) {
+    const textContent = documentData.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const blob = new Blob([textContent], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = downloadName;
+      link.click();
+      return link.download;
+    } finally {
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  // Default format: Microsoft Word (.docx)
+  const bytes = await invokeExportDocx(documentData.content, documentData.title, documentData.pageSetup);
+  const blob = new Blob([bytes as BlobPart], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
   const url = URL.createObjectURL(blob);
   try {
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${documentData.title || 'Document'}.osdoc`;
+    link.download = downloadName.endsWith('.docx') ? downloadName : `${downloadName}.docx`;
     link.click();
     return link.download;
   } finally {

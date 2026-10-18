@@ -26,19 +26,27 @@ export const executeExportFormat = async (
   const safeTitle = (title || 'Document').replace(/[\\/:*?"<>|]/g, '_');
 
   if (format === 'docx') {
-    const docxBytes = await invokeExportDocx(content, safeTitle, pageSetup);
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const { writeFile } = await import('@tauri-apps/plugin-fs');
       const path = await save({
         defaultPath: `${safeTitle}.docx`,
         filters: [{ name: 'Microsoft Word Document (*.docx)', extensions: ['docx'] }],
       });
       if (!path) return false;
-      await writeFile(path, docxBytes);
-      return true;
+      try {
+        const { invokeSaveDocumentFileNative } = await import('./commands/engineBridge');
+        await invokeSaveDocumentFileNative(path, content, safeTitle, pageSetup);
+        return true;
+      } catch (nativeErr) {
+        console.warn('Native export failed, fallback to plugin-fs:', nativeErr);
+        const { writeFile } = await import('@tauri-apps/plugin-fs');
+        const docxBytes = await invokeExportDocx(content, safeTitle, pageSetup);
+        await writeFile(path, docxBytes);
+        return true;
+      }
     }
     // Web download fallback
+    const docxBytes = await invokeExportDocx(content, safeTitle, pageSetup);
     const blob = new Blob([docxBytes as BlobPart], {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
@@ -56,14 +64,20 @@ export const executeExportFormat = async (
     const md = htmlToMarkdown(content);
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const { writeTextFile } = await import('@tauri-apps/plugin-fs');
       const path = await save({
         defaultPath: `${safeTitle}.md`,
         filters: [{ name: 'Markdown Document (*.md)', extensions: ['md'] }],
       });
       if (!path) return false;
-      await writeTextFile(path, md);
-      return true;
+      try {
+        const { invokeSaveDocumentFileNative } = await import('./commands/engineBridge');
+        await invokeSaveDocumentFileNative(path, md, safeTitle, pageSetup);
+        return true;
+      } catch {
+        const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+        await writeTextFile(path, md);
+        return true;
+      }
     }
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     downloadBlob(blob, `${safeTitle}.md`);
@@ -81,7 +95,6 @@ export const executeExportFormat = async (
     const json = serializeDocument(docData);
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const { writeTextFile } = await import('@tauri-apps/plugin-fs');
       const path = await save({
         defaultPath: `${safeTitle}.osdoc`,
         filters: [
@@ -90,8 +103,15 @@ export const executeExportFormat = async (
         ],
       });
       if (!path) return false;
-      await writeTextFile(path, json);
-      return true;
+      try {
+        const { invokeSaveDocumentFileNative } = await import('./commands/engineBridge');
+        await invokeSaveDocumentFileNative(path, json, safeTitle, pageSetup);
+        return true;
+      } catch {
+        const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+        await writeTextFile(path, json);
+        return true;
+      }
     }
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     downloadBlob(blob, `${safeTitle}.osdoc`);
@@ -102,14 +122,20 @@ export const executeExportFormat = async (
     const plain = htmlToPlainText(content);
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const { writeTextFile } = await import('@tauri-apps/plugin-fs');
       const path = await save({
         defaultPath: `${safeTitle}.txt`,
         filters: [{ name: 'Plain Text Document (*.txt)', extensions: ['txt'] }],
       });
       if (!path) return false;
-      await writeTextFile(path, plain);
-      return true;
+      try {
+        const { invokeSaveDocumentFileNative } = await import('./commands/engineBridge');
+        await invokeSaveDocumentFileNative(path, plain, safeTitle, pageSetup);
+        return true;
+      } catch {
+        const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+        await writeTextFile(path, plain);
+        return true;
+      }
     }
     const blob = new Blob([plain], { type: 'text/plain;charset=utf-8' });
     downloadBlob(blob, `${safeTitle}.txt`);
@@ -120,14 +146,20 @@ export const executeExportFormat = async (
     const fullHtml = createStandaloneHtml(safeTitle, content, pageSetup);
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog');
-      const { writeTextFile } = await import('@tauri-apps/plugin-fs');
       const path = await save({
         defaultPath: `${safeTitle}.html`,
         filters: [{ name: 'HTML Document (*.html)', extensions: ['html', 'htm'] }],
       });
       if (!path) return false;
-      await writeTextFile(path, fullHtml);
-      return true;
+      try {
+        const { invokeSaveDocumentFileNative } = await import('./commands/engineBridge');
+        await invokeSaveDocumentFileNative(path, fullHtml, safeTitle, pageSetup);
+        return true;
+      } catch {
+        const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+        await writeTextFile(path, fullHtml);
+        return true;
+      }
     }
     const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
     downloadBlob(blob, `${safeTitle}.html`);

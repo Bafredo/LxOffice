@@ -213,6 +213,52 @@ pub fn read_document_file_native(file_path: &str) -> Result<ReadDocumentResult, 
     })
 }
 
+pub fn save_document_file_native(
+    file_path: &str,
+    content: &str,
+    title: &str,
+    paper_size: Option<&str>,
+    orientation: Option<&str>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    margin_left_pt: Option<f32>,
+    margin_right_pt: Option<f32>,
+) -> Result<String, String> {
+    let path = resolve_path_string(file_path);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Could not create directory {}: {}", parent.display(), e))?;
+        }
+    }
+
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    if extension == "docx" {
+        let docx_bytes = crate::engine::io::docx::html_to_docx_with_setup(
+            content,
+            title,
+            paper_size,
+            orientation,
+            margin_top_pt,
+            margin_bottom_pt,
+            margin_left_pt,
+            margin_right_pt,
+        )?;
+        fs::write(&path, docx_bytes)
+            .map_err(|e| format!("Failed to write DOCX file {}: {}", path.display(), e))?;
+    } else {
+        fs::write(&path, content.as_bytes())
+            .map_err(|e| format!("Failed to write document file {}: {}", path.display(), e))?;
+    }
+
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,5 +275,29 @@ mod tests {
         let locs = get_system_locations();
         let listing = list_directory(&locs.current_dir).unwrap();
         assert!(!listing.current_path.is_empty());
+    }
+
+    #[test]
+    fn test_save_and_read_native() {
+        let temp_dir = std::env::temp_dir();
+        let docx_path = temp_dir.join("lxoffice_test_save.docx");
+        let html_content = "<p>Hello <strong>Rust</strong> save!</p>";
+        let saved_path = save_document_file_native(
+            &docx_path.to_string_lossy(),
+            html_content,
+            "Test Save",
+            Some("a4"),
+            Some("portrait"),
+            Some(72.0),
+            Some(72.0),
+            Some(72.0),
+            Some(72.0),
+        ).unwrap();
+        assert!(!saved_path.is_empty());
+
+        let read_back = read_document_file_native(&saved_path).unwrap();
+        assert!(read_back.is_docx);
+        assert!(read_back.content.contains("Rust"));
+        let _ = fs::remove_file(&docx_path);
     }
 }
