@@ -465,3 +465,136 @@ export const invokeComputeImageFilters = async (config: ImageFilterConfig): Prom
 
   return filters.length === 0 ? 'none' : filters.join(' ');
 };
+
+export interface SystemLocations {
+  home: string;
+  desktop: string;
+  documents: string;
+  downloads: string;
+  current_dir: string;
+  root: string;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size: number;
+  modified_ms: number;
+  extension: string;
+  is_supported_document: boolean;
+}
+
+export interface DirectoryListing {
+  current_path: string;
+  parent_path?: string | null;
+  entries: FsEntry[];
+}
+
+export interface ReadDocumentResult {
+  content: string;
+  title: string;
+  path: string;
+  is_docx: boolean;
+}
+
+export const invokeGetSystemLocations = async (): Promise<SystemLocations> => {
+  if (isTauri()) {
+    try {
+      return await invoke<SystemLocations>('get_system_locations');
+    } catch (err) {
+      console.warn('Native get_system_locations failed, using fallback:', err);
+    }
+  }
+
+  return {
+    home: '/home/user',
+    desktop: '/home/user/Desktop',
+    documents: '/home/user/Documents',
+    downloads: '/home/user/Downloads',
+    current_dir: '/home/user/Documents',
+    root: '/',
+  };
+};
+
+export const invokeListDirectory = async (path: string): Promise<DirectoryListing> => {
+  if (isTauri()) {
+    try {
+      return await invoke<DirectoryListing>('list_directory', { path });
+    } catch (err) {
+      console.warn('Native list_directory failed:', err);
+      throw err;
+    }
+  }
+
+  // Browser/unit test simulated filesystem
+  const sampleEntries: FsEntry[] = [
+    {
+      name: 'Work',
+      path: `${path}/Work`.replace('//', '/'),
+      is_dir: true,
+      size: 4096,
+      modified_ms: Date.now() - 3600000,
+      extension: '',
+      is_supported_document: false,
+    },
+    {
+      name: 'Templates',
+      path: `${path}/Templates`.replace('//', '/'),
+      is_dir: true,
+      size: 4096,
+      modified_ms: Date.now() - 7200000,
+      extension: '',
+      is_supported_document: false,
+    },
+    {
+      name: 'Annual Report 2026.docx',
+      path: `${path}/Annual Report 2026.docx`.replace('//', '/'),
+      is_dir: false,
+      size: 42100,
+      modified_ms: Date.now() - 1800000,
+      extension: 'docx',
+      is_supported_document: true,
+    },
+    {
+      name: 'Project Roadmap.osdoc',
+      path: `${path}/Project Roadmap.osdoc`.replace('//', '/'),
+      is_dir: false,
+      size: 15400,
+      modified_ms: Date.now() - 900000,
+      extension: 'osdoc',
+      is_supported_document: true,
+    },
+    {
+      name: 'Meeting Notes.txt',
+      path: `${path}/Meeting Notes.txt`.replace('//', '/'),
+      is_dir: false,
+      size: 3200,
+      modified_ms: Date.now() - 450000,
+      extension: 'txt',
+      is_supported_document: true,
+    },
+  ];
+
+  const parent = path === '/' ? null : path.substring(0, path.lastIndexOf('/')) || '/';
+  return {
+    current_path: path,
+    parent_path: parent,
+    entries: sampleEntries,
+  };
+};
+
+export const invokeReadDocumentFileNative = async (path: string): Promise<ReadDocumentResult> => {
+  if (isTauri()) {
+    return await invoke<ReadDocumentResult>('read_document_file_native', { path });
+  }
+
+  const name = path.split(/[\\/]/).pop() || 'Document';
+  const stem = name.replace(/\.[^/.]+$/, '');
+  return {
+    content: `<h1>${stem}</h1><p>Simulated document content loaded from ${path}.</p>`,
+    title: stem,
+    path,
+    is_docx: path.toLowerCase().endsWith('.docx'),
+  };
+};

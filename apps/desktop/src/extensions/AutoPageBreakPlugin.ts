@@ -129,6 +129,15 @@ export const AutoPageBreak = Extension.create({
               let blockHeight = 28;
               if (dom && dom.nodeType === Node.ELEMENT_NODE) {
                 blockHeight = Math.max(20, dom.offsetHeight || dom.getBoundingClientRect?.().height || 28);
+                const mediaElements = dom.querySelectorAll?.('[data-shape-type], [data-type="resizable-image"], img, svg, table');
+                if (mediaElements && mediaElements.length > 0) {
+                  mediaElements.forEach((el) => {
+                    const h = (el as HTMLElement).offsetHeight || el.getBoundingClientRect?.().height || 0;
+                    if (h > blockHeight) {
+                      blockHeight = h;
+                    }
+                  });
+                }
               }
 
               if (currentSheetAccumHeight + blockHeight > usableHeight && currentSheetAccumHeight > 0) {

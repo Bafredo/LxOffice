@@ -38,6 +38,27 @@ export const parseDocument = (raw: string, name: string): NativeDocument => {
   if (name.toLowerCase().endsWith('.html') || name.toLowerCase().endsWith('.htm')) {
     return { version: 1, title: withoutExtension(name), content: raw, pageSetup: defaultPageSetup(), savedAt: new Date().toISOString() };
   }
+  if (name.toLowerCase().endsWith('.md')) {
+    const lines = raw.split('\n');
+    const htmlParts: string[] = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('# ')) {
+        htmlParts.push(`<h1>${escapeHtml(trimmed.slice(2))}</h1>`);
+      } else if (trimmed.startsWith('## ')) {
+        htmlParts.push(`<h2>${escapeHtml(trimmed.slice(3))}</h2>`);
+      } else if (trimmed.startsWith('### ')) {
+        htmlParts.push(`<h3>${escapeHtml(trimmed.slice(4))}</h3>`);
+      } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        htmlParts.push(`<ul><li>${escapeHtml(trimmed.slice(2))}</li></ul>`);
+      } else {
+        htmlParts.push(`<p>${escapeHtml(trimmed)}</p>`);
+      }
+    }
+    const html = htmlParts.join('\n') || '<p></p>';
+    return { version: 1, title: withoutExtension(name), content: html, pageSetup: defaultPageSetup(), savedAt: new Date().toISOString() };
+  }
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw new Error('This file is not valid JSON.'); }
   if (!parsed || typeof parsed !== 'object' || !('content' in parsed) || typeof parsed.content !== 'string') {

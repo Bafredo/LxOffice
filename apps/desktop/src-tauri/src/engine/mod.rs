@@ -1,3 +1,4 @@
+pub mod fs;
 pub mod graphics;
 pub mod io;
 pub mod layout;

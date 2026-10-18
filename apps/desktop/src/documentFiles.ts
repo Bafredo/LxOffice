@@ -84,20 +84,37 @@ export const openDocumentFile = async (): Promise<OpenedDocument | null> => {
 
 export const openDocumentFromPath = async (path: string): Promise<OpenedDocument | null> => {
   if (isTauri()) {
-    const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
-    if (path.toLowerCase().endsWith('.docx')) {
-      const bytes = await readFile(path);
-      const htmlContent = await invokeImportDocx(bytes);
-      const doc: NativeDocument = {
-        version: 1,
-        title: titleFromPath(path),
-        content: htmlContent,
-        pageSetup: extractPageSetupFromHtml(htmlContent),
-        savedAt: new Date().toISOString(),
-      };
-      return { path, document: doc };
+    try {
+      const { invokeReadDocumentFileNative } = await import('./commands/engineBridge');
+      const res = await invokeReadDocumentFileNative(path);
+      if (res.is_docx) {
+        const doc: NativeDocument = {
+          version: 1,
+          title: res.title || titleFromPath(path),
+          content: res.content,
+          pageSetup: extractPageSetupFromHtml(res.content),
+          savedAt: new Date().toISOString(),
+        };
+        return { path, document: doc };
+      }
+      return { path, document: parseDocument(res.content, fileNameFromPath(path)) };
+    } catch (nativeErr) {
+      console.warn('Native read failed, attempting fs plugin fallback:', nativeErr);
+      const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
+      if (path.toLowerCase().endsWith('.docx')) {
+        const bytes = await readFile(path);
+        const htmlContent = await invokeImportDocx(bytes);
+        const doc: NativeDocument = {
+          version: 1,
+          title: titleFromPath(path),
+          content: htmlContent,
+          pageSetup: extractPageSetupFromHtml(htmlContent),
+          savedAt: new Date().toISOString(),
+        };
+        return { path, document: doc };
+      }
+      return { path, document: parseDocument(await readTextFile(path), fileNameFromPath(path)) };
     }
-    return { path, document: parseDocument(await readTextFile(path), fileNameFromPath(path)) };
   }
   return null;
 };

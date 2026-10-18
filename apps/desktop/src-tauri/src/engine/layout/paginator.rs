@@ -73,7 +73,20 @@ pub fn paginate(content: &str, config: &LayoutConfig) -> PaginationResult {
     let mut page_start_offset = 0;
     let mut current_offset = 0;
 
-    let lines: Vec<&str> = content.split('\n').collect();
+    let normalized = content
+        .replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("</p>", "\n")
+        .replace("</h1>", "\n")
+        .replace("</h2>", "\n")
+        .replace("</h3>", "\n")
+        .replace("</h4>", "\n")
+        .replace("</h5>", "\n")
+        .replace("</h6>", "\n")
+        .replace("</tr>", "\n")
+        .replace("</div>", "\n");
+
+    let lines: Vec<&str> = normalized.split('\n').collect();
 
     for line in lines {
         let line_len = line.len();
@@ -91,13 +104,21 @@ pub fn paginate(content: &str, config: &LayoutConfig) -> PaginationResult {
             continue;
         }
 
+        // Check if line contains a shape, image, or table element
+        let extra_media_lines = if line.contains("data-shape-type") || line.contains("data-type=\"shape\"") || line.contains("<img") {
+            6 // Equivalent height for standard floated shape or picture
+        } else {
+            0
+        };
+
         // Estimate number of wrapped lines for this paragraph
         let raw_chars = line.chars().count();
-        let wrapped_lines = if raw_chars == 0 {
+        let base_wrapped = if raw_chars == 0 {
             1
         } else {
             ((raw_chars as f32) / (chars_per_line as f32)).ceil() as usize
         };
+        let wrapped_lines = base_wrapped + extra_media_lines;
 
         if current_page_lines + wrapped_lines > lines_per_page && current_page_lines > 0 {
             // Push completed page

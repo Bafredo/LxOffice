@@ -146,8 +146,29 @@ export const htmlToPlainText = (html: string): string => {
 export const createStandaloneHtml = (
   title: string,
   content: string,
-  pageSetup?: { margins: { top: number; bottom: number; left: number; right: number } }
+  pageSetup?: {
+    paperSize?: string;
+    orientation?: 'portrait' | 'landscape';
+    margins?: { top: number; bottom: number; left: number; right: number };
+  }
 ): string => {
+  const paper = (pageSetup?.paperSize || 'a4').toLowerCase();
+  const orientation = pageSetup?.orientation || 'portrait';
+  let width = 794;
+  let height = 1123;
+  if (paper === 'letter') {
+    width = 816;
+    height = 1056;
+  } else if (paper === 'legal') {
+    width = 816;
+    height = 1344;
+  }
+  if (orientation === 'landscape') {
+    const temp = width;
+    width = height;
+    height = temp;
+  }
+
   const top = pageSetup?.margins?.top ?? 96;
   const bottom = pageSetup?.margins?.bottom ?? 96;
   const left = pageSetup?.margins?.left ?? 96;
@@ -157,32 +178,71 @@ export const createStandaloneHtml = (
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title || 'LxOffice Document'}</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       font-family: 'Segoe UI', Calibri, Arial, sans-serif;
       margin: 0;
-      padding: 40px;
+      padding: 32px 16px;
       background: #f3f2f1;
       color: #242424;
-      line-height: 1.5;
+      line-height: 1.15;
     }
     .document-page {
-      max-width: 800px;
+      width: ${width}px;
+      min-height: ${height}px;
       margin: 0 auto;
       background: #ffffff;
       padding: ${top}px ${right}px ${bottom}px ${left}px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-      border-radius: 2px;
+      border-radius: 1px;
+      position: relative;
     }
-    h1, h2, h3, h4, h5, h6 { color: #104a9b; }
-    table { width: 100%; border-collapse: collapse; margin: 16px 0; }
-    th, td { border: 1px solid #d4d4d4; padding: 8px 12px; }
-    th { background: #f8f9fa; }
+    p { margin-bottom: 0.5rem; line-height: 1.15; min-height: 1.2em; }
+    h1 { font-size: 20pt; font-weight: 600; color: #1f4d78; margin-top: 1rem; margin-bottom: 0.4rem; line-height: 1.2; }
+    h2 { font-size: 15pt; font-weight: 600; color: #2e74b5; margin-top: 0.8rem; margin-bottom: 0.3rem; line-height: 1.2; }
+    h3 { font-size: 13pt; font-weight: 600; color: #1f4d78; margin-top: 0.6rem; margin-bottom: 0.2rem; line-height: 1.2; }
+    ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.5rem; }
+    ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 0.5rem; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; table-layout: fixed; }
+    th, td { border: 1px solid #bfbfbf; padding: 6px 8px; vertical-align: top; }
+    th { background: #f8f9fa; font-weight: 600; }
     blockquote { border-left: 3px solid #185abd; padding-left: 12px; margin: 12px 0; color: #555; }
+    .word-shape-block, .word-shape-inline, .word-image-block, .word-image-inline {
+      float: left;
+      margin: 0 16px 0 0;
+      position: relative;
+    }
+    .word-shape-inline.wrap-right, .word-image-inline.wrap-right {
+      float: right;
+      margin: 0 0 0 16px;
+    }
+    .word-shape-inline.wrap-inline, .word-image-inline.wrap-inline {
+      float: none;
+      display: inline-block;
+      vertical-align: middle;
+      margin: 0 8px;
+    }
+    .page-break-node {
+      page-break-before: always;
+      break-before: page;
+      display: block;
+      margin: 24px 0;
+      border-top: 1px dashed #d4d4d4;
+    }
+    .page-break-sheet-bottom, .page-break-gap, .page-break-sheet-top, .shape-resize-handle, .image-resize-handle {
+      display: none !important;
+    }
     @media print {
+      @page {
+        size: ${paper} ${orientation};
+        margin: ${top / 96}in ${right / 96}in ${bottom / 96}in ${left / 96}in;
+      }
       body { background: none; padding: 0; }
-      .document-page { box-shadow: none; padding: 0; }
+      .document-page { box-shadow: none; padding: 0; width: 100%; min-height: 0; border: none; }
+      .page-break-node { border-top: none; }
     }
   </style>
 </head>

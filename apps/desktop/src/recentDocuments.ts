@@ -20,6 +20,7 @@ export const initialSampleRecents: RecentDocumentItem[] = [
     lastOpened: 'Today, 2:30 PM',
     previewSnippet: 'Detailed architecture and system requirements for the LxOffice cross-platform productivity suite...',
     isPinned: true,
+    content: '<h1>Product Requirements Specification</h1><p>This document specifies the technical architecture, user experience guidelines, and cross-platform performance milestones for the <strong>LxOffice Suite</strong>.</p><h2>1. Executive Overview</h2><p>LxOffice delivers desktop-class document authoring with 1:1 Word formatting fidelity, high-performance canvas rendering, and instant autosaving.</p><ul><li>Strict page geometry enforcement (A4, Letter, Legal)</li><li>Seamless in-app directory browsing without OS modal disruptions</li><li>Direct export to DOCX, PDF, HTML, Markdown, and JSON</li></ul>',
   },
   {
     id: 'recent-2',
@@ -28,6 +29,7 @@ export const initialSampleRecents: RecentDocumentItem[] = [
     lastOpened: 'Yesterday, 5:12 PM',
     previewSnippet: 'Q3 and Q4 budget allocations, ROI projections, and revenue targets across enterprise tiers...',
     isPinned: false,
+    content: '<h1>Executive Summary &amp; Financial Plan</h1><p><strong>Prepared for:</strong> Executive Leadership Team</p><h2>Q3 &amp; Q4 Strategic Objectives</h2><p>Resource allocations and projected returns across desktop productivity and cloud synchronization tiers.</p><p>All enterprise capabilities adhere strictly to offline-first local performance guarantees.</p>',
   },
   {
     id: 'recent-3',
@@ -36,6 +38,7 @@ export const initialSampleRecents: RecentDocumentItem[] = [
     lastOpened: 'Oct 16, 2026',
     previewSnippet: 'Curriculum Vitae structure with modern formatting, work experience, education, and skills...',
     isPinned: false,
+    content: '<h1>Alex Morgan</h1><p><em>Lead Software Architect &bull; San Francisco, CA &bull; alex.morgan@example.com</em></p><hr><h2>Experience</h2><p><strong>Principal Engineer &bull; TechCorp (2022 &ndash; Present)</strong></p><ul><li>Architected high-throughput cross-platform document rendering pipelines.</li><li>Reduced memory footprints by 65% through decoupled data layers.</li></ul>',
   },
 ];
 

@@ -379,9 +379,68 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleOpenDocumentFromPath = async (filePath: string) => {
+    if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open this document?'))) return;
+    try {
+      const opened = await openDocumentFromPath(filePath);
+      if (!opened) return;
+      editor.commands.setContent(opened.document.content);
+      dirtyRef.current = false;
+      setPageSetup(opened.document.pageSetup);
+      setMetadata({
+        title: opened.document.title,
+        saved: true,
+        pageCount: 1,
+        ...documentStatistics(editor),
+        lastModified: new Date(opened.document.savedAt),
+        filePath: opened.path,
+      });
+      addRecentDocument({
+        title: opened.document.title,
+        filePath: opened.path,
+        previewSnippet: editor.getText().substring(0, 100),
+        content: opened.document.content,
+      });
+      setIsBackstageOpen(false);
+    } catch (error) {
+      alert(`Could not open document: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
   const handleOpenRecentDocument = async (doc: RecentDocumentItem | CloudDocument) => {
     if (!editor || (!metadata.saved && !window.confirm('Discard your unsaved changes and open this document?'))) return;
     try {
+      // 1. Try real file path from disk first if available
+      if ('filePath' in doc && doc.filePath) {
+        try {
+          const opened = await openDocumentFromPath(doc.filePath);
+          if (opened) {
+            editor.commands.setContent(opened.document.content);
+            dirtyRef.current = false;
+            setPageSetup(opened.document.pageSetup);
+            setMetadata({
+              title: opened.document.title,
+              saved: true,
+              pageCount: 1,
+              ...documentStatistics(editor),
+              lastModified: new Date(opened.document.savedAt),
+              filePath: opened.path,
+            });
+            addRecentDocument({
+              title: opened.document.title,
+              filePath: opened.path,
+              previewSnippet: editor.getText().substring(0, 100),
+              content: opened.document.content,
+            });
+            setIsBackstageOpen(false);
+            return;
+          }
+        } catch (e) {
+          console.warn('Could not open from disk path:', doc.filePath, e);
+        }
+      }
+
+      // 2. Open embedded content (sample recents or cloud documents)
       if ('content' in doc && doc.content) {
         editor.commands.setContent(doc.content);
         dirtyRef.current = false;
@@ -392,40 +451,18 @@ export const App: React.FC = () => {
           pageCount: 1,
           ...documentStatistics(editor),
           lastModified: new Date(),
-          filePath: undefined,
+          filePath: 'filePath' in doc ? doc.filePath : undefined,
         });
         addRecentDocument({
           title: doc.title,
+          filePath: 'filePath' in doc ? doc.filePath : undefined,
           previewSnippet: editor.getText().substring(0, 100),
-          cloud: true,
-          cloudProvider: 'provider' in doc ? doc.provider : (doc.cloudProvider || undefined),
+          cloud: 'cloud' in doc ? doc.cloud : false,
+          cloudProvider: 'cloudProvider' in doc ? doc.cloudProvider : ('provider' in doc ? doc.provider : undefined),
+          content: doc.content,
         });
         setIsBackstageOpen(false);
         return;
-      }
-
-      if ('filePath' in doc && doc.filePath) {
-        const opened = await openDocumentFromPath(doc.filePath);
-        if (opened) {
-          editor.commands.setContent(opened.document.content);
-          dirtyRef.current = false;
-          setPageSetup(opened.document.pageSetup);
-          setMetadata({
-            title: opened.document.title,
-            saved: true,
-            pageCount: 1,
-            ...documentStatistics(editor),
-            lastModified: new Date(opened.document.savedAt),
-            filePath: opened.path,
-          });
-          addRecentDocument({
-            title: opened.document.title,
-            filePath: opened.path,
-            previewSnippet: editor.getText().substring(0, 100),
-          });
-          setIsBackstageOpen(false);
-          return;
-        }
       }
 
       handleOpenDocument();
@@ -562,6 +599,7 @@ export const App: React.FC = () => {
         onUpdateSettings={handleUpdateSettings}
         onNewDocument={handleNewDocument}
         onOpenDocument={handleOpenDocument}
+        onOpenDocumentFromPath={handleOpenDocumentFromPath}
         onOpenRecentDocument={handleOpenRecentDocument}
         onSaveDocument={() => { void handleSave(); }}
         onSaveAsDocument={handleSaveAs}

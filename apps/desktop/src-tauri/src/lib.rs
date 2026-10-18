@@ -119,6 +119,21 @@ fn compute_image_filters(config: engine::graphics::ImageFilterConfig) -> String 
     engine::graphics::compute_image_filter_css(&config)
 }
 
+#[tauri::command]
+fn get_system_locations() -> engine::fs::SystemLocations {
+    engine::fs::get_system_locations()
+}
+
+#[tauri::command]
+fn list_directory(path: String) -> Result<engine::fs::DirectoryListing, String> {
+    engine::fs::list_directory(&path)
+}
+
+#[tauri::command]
+fn read_document_file_native(path: String) -> Result<engine::fs::ReadDocumentResult, String> {
+    engine::fs::read_document_file_native(&path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -141,6 +156,9 @@ pub fn run() {
             check_document_spelling,
             compute_shape_graphics,
             compute_image_filters,
+            get_system_locations,
+            list_directory,
+            read_document_file_native,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

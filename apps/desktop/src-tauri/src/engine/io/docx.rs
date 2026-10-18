@@ -95,11 +95,22 @@ pub fn html_to_docx_with_setup(
                 continue;
             }
             doc_xml.push_str("    <w:p>\n");
-            if p.is_heading > 0 {
-                doc_xml.push_str(&format!(
-                    "      <w:pPr><w:pStyle w:val=\"Heading{}\"/></w:pPr>\n",
-                    p.is_heading
-                ));
+            let has_ppr = p.is_heading > 0 || p.alignment.is_some() || p.indent_twips > 0;
+            if has_ppr {
+                doc_xml.push_str("      <w:pPr>\n");
+                if p.is_heading > 0 {
+                    doc_xml.push_str(&format!(
+                        "        <w:pStyle w:val=\"Heading{}\"/>\n",
+                        p.is_heading
+                    ));
+                }
+                if let Some(ref jc) = p.alignment {
+                    doc_xml.push_str(&format!("        <w:jc w:val=\"{}\"/>\n", jc));
+                }
+                if p.indent_twips > 0 {
+                    doc_xml.push_str(&format!("        <w:ind w:left=\"{}\"/>\n", p.indent_twips));
+                }
+                doc_xml.push_str("      </w:pPr>\n");
             }
             for run in p.runs {
                 doc_xml.push_str("      <w:r>\n");
@@ -346,7 +357,93 @@ struct DocxRun {
 struct DocxParagraph {
     is_heading: u8,
     is_page_break: bool,
+    alignment: Option<String>,
+    indent_twips: u32,
     runs: Vec<DocxRun>,
+}
+
+fn parse_runs_from_html(inner: &str) -> Vec<DocxRun> {
+    let mut runs = Vec::new();
+    let mut current_text = String::new();
+    let mut bold_depth: u32 = 0;
+    let mut italic_depth: u32 = 0;
+    let mut underline_depth: u32 = 0;
+    let mut strike_depth: u32 = 0;
+
+    let mut chars = inner.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '<' {
+            let mut tag = String::new();
+            while let Some(&c) = chars.peek() {
+                chars.next();
+                if c == '>' {
+                    break;
+                }
+                tag.push(c);
+            }
+            let tag_lower = tag.to_lowercase();
+            let is_closing = tag_lower.starts_with('/');
+            let tag_name = tag_lower.trim_start_matches('/').trim().split_whitespace().next().unwrap_or("");
+
+            let changed_format = matches!(tag_name, "strong" | "b" | "em" | "i" | "u" | "s" | "strike");
+            if changed_format && !current_text.is_empty() {
+                runs.push(DocxRun {
+                    text: current_text.clone(),
+                    bold: bold_depth > 0,
+                    italic: italic_depth > 0,
+                    underline: underline_depth > 0,
+                    strike: strike_depth > 0,
+                });
+                current_text.clear();
+            }
+
+            match tag_name {
+                "strong" | "b" => {
+                    if is_closing {
+                        bold_depth = bold_depth.saturating_sub(1);
+                    } else {
+                        bold_depth += 1;
+                    }
+                }
+                "em" | "i" => {
+                    if is_closing {
+                        italic_depth = italic_depth.saturating_sub(1);
+                    } else {
+                        italic_depth += 1;
+                    }
+                }
+                "u" => {
+                    if is_closing {
+                        underline_depth = underline_depth.saturating_sub(1);
+                    } else {
+                        underline_depth += 1;
+                    }
+                }
+                "s" | "strike" => {
+                    if is_closing {
+                        strike_depth = strike_depth.saturating_sub(1);
+                    } else {
+                        strike_depth += 1;
+                    }
+                }
+                _ => {}
+            }
+        } else {
+            current_text.push(ch);
+        }
+    }
+
+    if !current_text.is_empty() {
+        runs.push(DocxRun {
+            text: current_text,
+            bold: bold_depth > 0,
+            italic: italic_depth > 0,
+            underline: underline_depth > 0,
+            strike: strike_depth > 0,
+        });
+    }
+
+    runs
 }
 
 fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
@@ -369,6 +466,8 @@ fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
             paragraphs.push(DocxParagraph {
                 is_heading: 0,
                 is_page_break: true,
+                alignment: None,
+                indent_twips: 0,
                 runs: Vec::new(),
             });
             continue;
@@ -384,27 +483,38 @@ fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
             0
         };
 
+        let alignment = if trimmed.contains("text-align: center") || trimmed.contains("text-center") {
+            Some("center".to_string())
+        } else if trimmed.contains("text-align: right") || trimmed.contains("text-right") {
+            Some("right".to_string())
+        } else if trimmed.contains("text-align: justify") || trimmed.contains("text-justify") {
+            Some("both".to_string())
+        } else {
+            None
+        };
+
+        let mut indent_twips = 0u32;
+        if let Some(pos) = trimmed.find("data-indent=\"") {
+            let after = &trimmed[pos + 13..];
+            if let Some(end) = after.find('"') {
+                if let Ok(level) = after[..end].parse::<u32>() {
+                    indent_twips = level * 720;
+                }
+            }
+        }
+
         // Strip outer opening tag
         let content_start = trimmed.find('>').map(|i| i + 1).unwrap_or(0);
         let inner = &trimmed[content_start..];
 
-        let bold = inner.contains("<strong>") || inner.contains("<b>");
-        let italic = inner.contains("<em>") || inner.contains("<i>");
-        let underline = inner.contains("<u>");
-        let strike = inner.contains("<s>") || inner.contains("<strike>");
-
-        let raw_text = crate::engine::stats::strip_html_tags(inner);
-        if !raw_text.trim().is_empty() {
+        let runs = parse_runs_from_html(inner);
+        if !runs.is_empty() {
             paragraphs.push(DocxParagraph {
                 is_heading,
                 is_page_break: false,
-                runs: vec![DocxRun {
-                    text: raw_text.trim().to_string(),
-                    bold,
-                    italic,
-                    underline,
-                    strike,
-                }],
+                alignment,
+                indent_twips,
+                runs,
             });
         }
     }
@@ -413,6 +523,8 @@ fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
         paragraphs.push(DocxParagraph {
             is_heading: 0,
             is_page_break: false,
+            alignment: None,
+            indent_twips: 0,
             runs: vec![DocxRun {
                 text: crate::engine::stats::strip_html_tags(html),
                 bold: false,
