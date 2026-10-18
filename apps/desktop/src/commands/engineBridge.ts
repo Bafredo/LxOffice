@@ -158,3 +158,57 @@ export const invokeImportDocx = async (bytes: Uint8Array): Promise<string> => {
   }
   return new TextDecoder().decode(bytes);
 };
+
+export interface PageBoundary {
+  page_number: number;
+  start_offset: number;
+  end_offset: number;
+}
+
+export interface PaginationResult {
+  total_pages: number;
+  page_height_pt: number;
+  page_width_pt: number;
+  usable_height_pt: number;
+  pages: PageBoundary[];
+}
+
+export const invokePaginateDocument = async (
+  content: string,
+  paperSize = 'a4',
+  orientation = 'portrait',
+  marginTopPt = 72,
+  marginBottomPt = 72,
+  marginLeftPt = 72,
+  marginRightPt = 72
+): Promise<PaginationResult> => {
+  if (isTauri()) {
+    try {
+      return await invoke<PaginationResult>('paginate_document', {
+        content,
+        paperSize,
+        orientation,
+        marginTopPt,
+        marginBottomPt,
+        marginLeftPt,
+        marginRightPt,
+      });
+    } catch (err) {
+      console.warn('Native pagination failed, fallback to estimated pages:', err);
+    }
+  }
+
+  // TypeScript estimation fallback
+  const plainText = content.replace(/<[^>]*>/g, ' ');
+  const words = plainText.trim() ? plainText.trim().split(/\s+/).filter(Boolean) : [];
+  const wordsPerPage = orientation === 'landscape' ? 380 : 500;
+  const estimatedPages = Math.max(1, Math.ceil(words.length / wordsPerPage));
+
+  return {
+    total_pages: estimatedPages,
+    page_height_pt: orientation === 'landscape' ? 595.28 : 841.89,
+    page_width_pt: orientation === 'landscape' ? 841.89 : 595.28,
+    usable_height_pt: 697.89,
+    pages: [{ page_number: 1, start_offset: 0, end_offset: content.length }],
+  };
+};

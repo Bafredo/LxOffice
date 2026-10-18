@@ -1,5 +1,6 @@
 pub mod engine;
 
+use engine::layout::paginator::{LayoutConfig, PaginationResult};
 use engine::search::{ReplaceResult, SearchResult};
 use engine::stats::DocumentStats;
 
@@ -50,6 +51,38 @@ fn import_docx(bytes: Vec<u8>) -> Result<String, String> {
     engine::io::docx::docx_to_html(&bytes)
 }
 
+#[tauri::command]
+fn paginate_document(
+    content: String,
+    paper_size: Option<String>,
+    orientation: Option<String>,
+    margin_top_pt: Option<f32>,
+    margin_bottom_pt: Option<f32>,
+    margin_left_pt: Option<f32>,
+    margin_right_pt: Option<f32>,
+) -> PaginationResult {
+    let mut config = LayoutConfig::default();
+    if let Some(ps) = paper_size {
+        config.paper_size = ps;
+    }
+    if let Some(ori) = orientation {
+        config.orientation = ori;
+    }
+    if let Some(mt) = margin_top_pt {
+        config.margin_top_pt = mt;
+    }
+    if let Some(mb) = margin_bottom_pt {
+        config.margin_bottom_pt = mb;
+    }
+    if let Some(ml) = margin_left_pt {
+        config.margin_left_pt = ml;
+    }
+    if let Some(mr) = margin_right_pt {
+        config.margin_right_pt = mr;
+    }
+    engine::layout::paginator::paginate(&content, &config)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -61,6 +94,7 @@ pub fn run() {
             replace_document_text,
             export_docx,
             import_docx,
+            paginate_document,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
