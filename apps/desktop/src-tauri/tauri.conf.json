@@ -12,12 +12,13 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "LxOffice Word",
         "width": 1280,
         "height": 850,
         "minWidth": 800,
         "minHeight": 600,
-        "decorations": true,
+        "decorations": false,
         "resizable": true
       }
     ],
