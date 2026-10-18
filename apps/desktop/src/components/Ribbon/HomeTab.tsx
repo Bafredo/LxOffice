@@ -36,6 +36,7 @@ import { copyEditorSelection, pasteEditor } from '../../commands/clipboard';
 import { ClipboardPane } from './ClipboardPane';
 import { startFormatPainter } from '../../commands/formatPainter';
 import { changeSelectedCase, CaseMode } from '../../commands/changeCase';
+import { UnderlineLineStyle } from '../../extensions/StyledUnderline';
 
 const paletteColors = ['#000000', '#404040', '#737373', '#a6a6a6', '#ffffff', '#c00000', '#e46c0a', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
 
@@ -53,6 +54,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const [stylesMenuOpen, setStylesMenuOpen] = useState(false);
   const [pasteMenuOpen, setPasteMenuOpen] = useState(false);
   const [caseMenuOpen, setCaseMenuOpen] = useState(false);
+  const [underlineMenuOpen, setUnderlineMenuOpen] = useState(false);
+  const [underlineColor, setUnderlineColor] = useState('#000000');
   const [clipboardPaneOpen, setClipboardPaneOpen] = useState(false);
   const [painterActive, setPainterActive] = useState(false);
   const stopPainter = useRef<(() => void) | null>(null);
@@ -62,6 +65,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const stylesTrigger = useRef<HTMLButtonElement>(null);
   const pasteTrigger = useRef<HTMLButtonElement>(null);
   const caseTrigger = useRef<HTMLButtonElement>(null);
+  const underlineTrigger = useRef<HTMLButtonElement>(null);
 
   const inspect = (id: HomeCommandId, action?: (repeat?: boolean) => unknown, trigger: HTMLElement | null = null) => {
     setPendingCommand({ id, action, trigger });
@@ -282,6 +286,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
             >
               <Underline className="w-3.5 h-3.5" />
             </button>
+            <button ref={underlineTrigger} onClick={() => setUnderlineMenuOpen(!underlineMenuOpen)} title="Underline options" aria-label="Underline options" className="h-6 rounded px-0.5 hover:bg-[#edebe9]"><ChevronDown className="h-2.5 w-2.5" /></button>
+            <AnchoredPopover anchor={underlineTrigger.current} open={underlineMenuOpen} onClose={() => setUnderlineMenuOpen(false)} className="w-44 p-1">
+              {(['solid', 'double', 'dotted', 'dashed', 'wavy'] as UnderlineLineStyle[]).map((style) => <button key={style} onClick={() => { setUnderlineMenuOpen(false); inspect('underline-style', () => editor.chain().focus().setMark('underline', { lineStyle: style, lineColor: underlineColor }).run(), underlineTrigger.current); }} className="block w-full rounded px-2 py-1.5 text-left text-xs capitalize hover:bg-[#eaf2fc]">{style === 'solid' ? 'Single' : style}</button>)}
+              <label className="flex items-center justify-between gap-2 border-t px-2 py-1.5 text-xs">Underline Color<input type="color" value={underlineColor} onChange={(event) => { const color = event.target.value; setUnderlineMenuOpen(false); inspect('underline-color', () => { setUnderlineColor(color); editor.chain().focus().setMark('underline', { lineStyle: editor.getAttributes('underline').lineStyle || 'solid', lineColor: color }).run(); }, underlineTrigger.current); }} className="h-6 w-8 cursor-pointer" /></label>
+            </AnchoredPopover>
 
             <button
               onClick={showInfo('strike', () => onCommand('strike'))}

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import Underline from '@tiptap/extension-underline';
 import TextAlign from '@tiptap/extension-text-align';
 import TextStyle from '@tiptap/extension-text-style';
 import Color from '@tiptap/extension-color';
@@ -17,6 +16,7 @@ import Superscript from '@tiptap/extension-superscript';
 import Placeholder from '@tiptap/extension-placeholder';
 import ImageExtension from '@tiptap/extension-image';
 import { FontSize } from './extensions/FontSize';
+import { StyledUnderline } from './extensions/StyledUnderline';
 
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon/Ribbon';
@@ -70,7 +70,7 @@ export const App: React.FC = () => {
           newGroupDelay: 500,
         },
       }),
-      Underline,
+      StyledUnderline,
       TextAlign.configure({
         types: ['heading', 'paragraph'],
       }),

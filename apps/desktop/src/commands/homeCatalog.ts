@@ -24,6 +24,8 @@ const commands = [
   ['bold', 'Bold', 'Font', 'Make selected text bold or set bold for future typing.', 'editable'],
   ['italic', 'Italic', 'Font', 'Italicize selected text or future typing.', 'editable'],
   ['underline', 'Underline', 'Font', 'Underline selected text or future typing.', 'editable'],
+  ['underline-style', 'Underline Style', 'Font', 'Apply a single, double, dotted, dashed, or wavy underline.', 'editable'],
+  ['underline-color', 'Underline Color', 'Font', 'Choose the color of the underline.', 'editable'],
   ['strike', 'Strikethrough', 'Font', 'Draw a line through selected text.', 'editable'],
   ['subscript', 'Subscript', 'Font', 'Lower selected characters below the text baseline.', 'editable'],
   ['superscript', 'Superscript', 'Font', 'Raise selected characters above the text baseline.', 'editable'],
