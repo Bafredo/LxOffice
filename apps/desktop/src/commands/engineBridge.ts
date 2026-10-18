@@ -202,7 +202,8 @@ export const invokePaginateDocument = async (
   const plainText = content.replace(/<[^>]*>/g, ' ');
   const words = plainText.trim() ? plainText.trim().split(/\s+/).filter(Boolean) : [];
   const wordsPerPage = orientation === 'landscape' ? 380 : 500;
-  const estimatedPages = Math.max(1, Math.ceil(words.length / wordsPerPage));
+  const pageBreaks = (content.match(/data-type=["']page-break["']|<hr[^>]*class=["'][^"']*page-break|<w:br[^>]*w:type=["']page["']/gi) || []).length;
+  const estimatedPages = Math.max(1 + pageBreaks, Math.ceil(words.length / wordsPerPage));
 
   return {
     total_pages: estimatedPages,

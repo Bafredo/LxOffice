@@ -24,6 +24,7 @@ interface RibbonProps {
   onChangeZoom: (zoom: number) => void;
   onBrowseCommands: (tab: RibbonTab, item?: SpecCommand) => void;
   onCommand: (id: CommandId) => void;
+  onStartDrawShape?: (shapeType: any) => void;
 }
 
 export const Ribbon: React.FC<RibbonProps> = ({
@@ -39,6 +40,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
   onChangeZoom,
   onBrowseCommands,
   onCommand,
+  onStartDrawShape,
 }) => {
   const [activeTab, setActiveTab] = useState<RibbonTab>('home');
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -168,7 +170,7 @@ export const Ribbon: React.FC<RibbonProps> = ({
       {!isCollapsed && (
         <div>
           {activeTab === 'home' && <HomeTab editor={editor} onCommand={onCommand} />}
-          {activeTab === 'insert' && <InsertTab editor={editor} />}
+          {activeTab === 'insert' && <InsertTab editor={editor} onStartDrawShape={onStartDrawShape} />}
           {activeTab === 'layout' && (
             <LayoutTab pageSetup={pageSetup} onUpdatePageSetup={onUpdatePageSetup} />
           )}

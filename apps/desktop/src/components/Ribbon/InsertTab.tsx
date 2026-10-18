@@ -41,12 +41,14 @@ import { InsertTableDialog } from '../Dialogs/InsertTableDialog';
 import { DateTimeDialog } from '../Dialogs/DateTimeDialog';
 import { LinkDialog } from '../Dialogs/LinkDialog';
 import { SymbolDialog } from '../Dialogs/SymbolDialog';
+import { ShapeType } from '../../extensions/ShapeExtension';
 
 interface InsertTabProps {
   editor: Editor | null;
+  onStartDrawShape?: (shapeType: ShapeType) => void;
 }
 
-export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
+export const InsertTab: React.FC<InsertTabProps> = ({ editor, onStartDrawShape }) => {
   // Popover and dialog states
   const [showTablePicker, setShowTablePicker] = useState(false);
   const [hoverRows, setHoverRows] = useState(0);
@@ -125,12 +127,17 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
 
   const insertPageBreak = () => {
     if (!editor) return;
-    editor.chain().focus().setHardBreak().run();
+    editor.commands.setPageBreak();
   };
 
   const insertBlankPage = () => {
     if (!editor) return;
-    editor.chain().focus().insertContent('<p></p><hr class="page-break" /><p></p>').run();
+    editor.chain().focus().insertContent([
+      { type: 'pageBreak' },
+      { type: 'paragraph' },
+      { type: 'pageBreak' },
+      { type: 'paragraph' },
+    ]).run();
   };
 
   const insertCoverPage = () => {
@@ -185,19 +192,13 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
     `).run();
   };
 
-  const insertShape = (shapeName: string) => {
+  const insertShape = (shapeName: ShapeType) => {
     if (!editor) return;
-    let svgContent = '';
-    if (shapeName === 'rectangle') {
-      svgContent = `<svg width="120" height="60" style="display:inline-block;"><rect width="118" height="58" fill="#eaf2fc" stroke="#185abd" stroke-width="2" rx="4" /></svg>`;
-    } else if (shapeName === 'oval') {
-      svgContent = `<svg width="100" height="60" style="display:inline-block;"><ellipse cx="50" cy="30" rx="48" ry="28" fill="#fef3c7" stroke="#d97706" stroke-width="2" /></svg>`;
-    } else if (shapeName === 'arrow') {
-      svgContent = `<svg width="100" height="40" style="display:inline-block;"><path d="M 10 15 L 60 15 L 60 5 L 90 20 L 60 35 L 60 25 L 10 25 Z" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5" /></svg>`;
-    } else if (shapeName === 'star') {
-      svgContent = `<svg width="60" height="60" style="display:inline-block;"><polygon points="30,5 37,22 55,22 41,33 46,50 30,39 14,50 19,33 5,22 23,22" fill="#ffedd5" stroke="#ea580c" stroke-width="1.5" /></svg>`;
+    if (onStartDrawShape) {
+      onStartDrawShape(shapeName);
+    } else {
+      editor.chain().focus().insertShape({ shapeType: shapeName, width: 160, height: 90 }).run();
     }
-    editor.chain().focus().insertContent(` ${svgContent} `).run();
   };
 
   const insertLink = (text: string, href: string) => {
@@ -402,7 +403,7 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
                 anchor={shapesTrigger.current}
                 open={showShapesMenu}
                 onClose={() => setShowShapesMenu(false)}
-                className="p-2 w-48 text-xs"
+                className="p-2 w-64 text-xs"
               >
                 <div className="font-semibold text-slate-700 mb-1.5 px-1">Basic Shapes</div>
                 <div className="grid grid-cols-2 gap-1">
@@ -411,29 +412,49 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
                       setShowShapesMenu(false);
                       inspect('shapes', () => insertShape('rectangle'), shapesTrigger.current);
                     }}
-                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
-                    <div className="w-4 h-3 border border-[#185abd] bg-blue-50" />
+                    <div className="w-5 h-3.5 border border-[#185abd] bg-[#eaf2fc]" />
                     <span>Rectangle</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('rounded-rectangle'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
+                  >
+                    <div className="w-5 h-3.5 border border-[#185abd] bg-[#eaf2fc] rounded-sm" />
+                    <span>Rounded Rect</span>
                   </button>
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
                       inspect('shapes', () => insertShape('oval'), shapesTrigger.current);
                     }}
-                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
-                    <div className="w-4 h-3 border border-amber-600 rounded-full bg-amber-50" />
+                    <div className="w-5 h-3.5 border border-[#185abd] rounded-full bg-[#eaf2fc]" />
                     <span>Oval</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('triangle'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
+                  >
+                    <span className="text-[#185abd] text-xs">▲</span>
+                    <span>Triangle</span>
                   </button>
                   <button
                     onClick={() => {
                       setShowShapesMenu(false);
                       inspect('shapes', () => insertShape('arrow'), shapesTrigger.current);
                     }}
-                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
-                    <span className="text-[#16a34a] font-bold">➔</span>
+                    <span className="text-[#185abd] font-bold text-xs">➔</span>
                     <span>Arrow</span>
                   </button>
                   <button
@@ -441,10 +462,30 @@ export const InsertTab: React.FC<InsertTabProps> = ({ editor }) => {
                       setShowShapesMenu(false);
                       inspect('shapes', () => insertShape('star'), shapesTrigger.current);
                     }}
-                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-1.5"
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
                   >
-                    <span className="text-orange-500 font-bold">★</span>
+                    <span className="text-amber-500 font-bold text-xs">★</span>
                     <span>Star</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('diamond'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
+                  >
+                    <span className="text-[#185abd] text-xs">◆</span>
+                    <span>Diamond</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowShapesMenu(false);
+                      inspect('shapes', () => insertShape('line'), shapesTrigger.current);
+                    }}
+                    className="p-1.5 text-left rounded hover:bg-slate-100 flex items-center space-x-2"
+                  >
+                    <span className="text-[#185abd] font-bold text-xs">―</span>
+                    <span>Line</span>
                   </button>
                 </div>
               </AnchoredPopover>

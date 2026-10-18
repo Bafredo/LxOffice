@@ -1,13 +1,16 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { EditorContent, Editor } from '@tiptap/react';
 import { PageSetup, ViewMode } from '../../types';
 import { pageDimensions } from '../../pageGeometry';
+import { ShapeType, renderShapeSvg } from '../../extensions/ShapeExtension';
 
 interface DocumentCanvasProps {
   editor: Editor | null;
   pageSetup: PageSetup;
   viewMode: ViewMode;
   zoom: number;
+  drawingShape?: ShapeType | null;
+  onFinishDrawShape?: () => void;
 }
 
 export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
@@ -15,10 +18,35 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
   pageSetup,
   viewMode,
   zoom,
+  drawingShape = null,
+  onFinishDrawShape,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  const [dragBox, setDragBox] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const { width: baseWidth, height: baseHeight } = pageDimensions(pageSetup);
+
+  // Cancel drawing with Escape key
+  useEffect(() => {
+    if (!drawingShape) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDragBox(null);
+        startPosRef.current = null;
+        onFinishDrawShape?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [drawingShape, onFinishDrawShape]);
 
   if (viewMode === 'web') {
     return (
@@ -31,12 +59,69 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
   }
 
   if (viewMode === 'read') {
-    return <div className="app-canvas flex-1 overflow-y-auto bg-[#e9edf2] py-8 px-6 select-text">
-      <div className="mx-auto max-w-[820px] min-h-full bg-white shadow-sm rounded px-12 py-14 text-[17px] leading-relaxed">
-        <EditorContent editor={editor} />
+    return (
+      <div className="app-canvas flex-1 overflow-y-auto bg-[#e9edf2] py-8 px-6 select-text">
+        <div className="mx-auto max-w-[820px] min-h-full bg-white shadow-sm rounded px-12 py-14 text-[17px] leading-relaxed">
+          <EditorContent editor={editor} />
+        </div>
       </div>
-    </div>;
+    );
   }
+
+  const handleDrawingMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!drawingShape || !pageRef.current) return;
+    const rect = pageRef.current.getBoundingClientRect();
+    const scale = zoom / 100;
+    const x = (e.clientX - rect.left) / scale;
+    const y = (e.clientY - rect.top) / scale;
+
+    startPosRef.current = { x, y };
+    setDragBox({ x, y, w: 0, h: 0 });
+  };
+
+  const handleDrawingMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!startPosRef.current || !pageRef.current) return;
+    const rect = pageRef.current.getBoundingClientRect();
+    const scale = zoom / 100;
+    const currentX = (e.clientX - rect.left) / scale;
+    const currentY = (e.clientY - rect.top) / scale;
+
+    const startX = startPosRef.current.x;
+    const startY = startPosRef.current.y;
+
+    const left = Math.min(startX, currentX);
+    const top = Math.min(startY, currentY);
+    const width = Math.abs(currentX - startX);
+    const height = Math.abs(currentY - startY);
+
+    setDragBox({ x: left, y: top, w: width, h: height });
+  };
+
+  const handleDrawingMouseUp = () => {
+    if (!drawingShape || !editor) return;
+
+    let finalWidth = 160;
+    let finalHeight = 90;
+
+    if (dragBox && dragBox.w >= 10 && dragBox.h >= 10) {
+      finalWidth = Math.round(dragBox.w);
+      finalHeight = Math.round(dragBox.h);
+    }
+
+    editor
+      .chain()
+      .focus()
+      .insertShape({
+        shapeType: drawingShape,
+        width: finalWidth,
+        height: finalHeight,
+      })
+      .run();
+
+    setDragBox(null);
+    startPosRef.current = null;
+    onFinishDrawShape?.();
+  };
 
   return (
     <div
@@ -44,7 +129,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
       className="app-canvas flex-1 bg-[#f3f2f1] overflow-auto flex justify-center py-8 px-4 select-text relative"
       onClick={(e) => {
         // If clicking in the gray area, focus editor at end
-        if (e.target === containerRef.current && editor) {
+        if (e.target === containerRef.current && editor && !drawingShape) {
           editor.commands.focus('end');
         }
       }}
@@ -58,19 +143,24 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
         }}
         className="pb-16"
       >
-        {/* A4 Paper Sheet */}
+        {/* Paper Sheet Container */}
         <div
-          style={{
-            width: `${baseWidth}px`,
-            minHeight: `${baseHeight}px`,
-            paddingTop: `${pageSetup.margins.top}px`,
-            paddingBottom: `${pageSetup.margins.bottom}px`,
-            paddingLeft: `${pageSetup.margins.left}px`,
-            paddingRight: `${pageSetup.margins.right}px`,
-          }}
+          ref={pageRef}
+          style={
+            {
+              width: `${baseWidth}px`,
+              minHeight: `${baseHeight}px`,
+              paddingTop: `${pageSetup.margins.top}px`,
+              paddingBottom: `${pageSetup.margins.bottom}px`,
+              paddingLeft: `${pageSetup.margins.left}px`,
+              paddingRight: `${pageSetup.margins.right}px`,
+              '--page-margin-left': `${pageSetup.margins.left}px`,
+              '--page-margin-right': `${pageSetup.margins.right}px`,
+            } as React.CSSProperties
+          }
           className="bg-white word-page border border-[#d4d4d4] rounded-[1px] relative text-[#242424] cursor-text transition-all"
         >
-          {/* Subtle Word Header Indicator */}
+          {/* Subtle Word Header Indicator for Sheet 1 */}
           <div
             style={{
               top: `${Math.max(12, pageSetup.margins.top - 28)}px`,
@@ -89,7 +179,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
             <EditorContent editor={editor} />
           </div>
 
-          {/* Subtle Word Footer Indicator */}
+          {/* Subtle Word Footer Indicator for Final Sheet */}
           <div
             style={{
               bottom: `${Math.max(12, pageSetup.margins.bottom - 28)}px`,
@@ -100,8 +190,48 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
             title="Double click to edit Footer"
           >
             <span>Footer</span>
-            <span>Page 1</span>
+            <span>LxOffice Document</span>
           </div>
+
+          {/* Interactive Shape Drawing Overlay */}
+          {drawingShape && (
+            <div
+              className="absolute inset-0 z-30 cursor-crosshair bg-transparent"
+              onMouseDown={handleDrawingMouseDown}
+              onMouseMove={handleDrawingMouseMove}
+              onMouseUp={handleDrawingMouseUp}
+            >
+              {dragBox && dragBox.w > 2 && dragBox.h > 2 && (
+                <div
+                  style={{
+                    left: `${dragBox.x}px`,
+                    top: `${dragBox.y}px`,
+                    width: `${dragBox.w}px`,
+                    height: `${dragBox.h}px`,
+                  }}
+                  className="absolute pointer-events-none border border-dashed border-[#185abd] bg-[#eaf2fc]/30"
+                >
+                  <svg
+                    width="100%"
+                    height="100%"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    style={{ overflow: 'visible', display: 'block' }}
+                    dangerouslySetInnerHTML={{
+                      __html: renderShapeSvg({
+                        shapeType: drawingShape,
+                        width: dragBox.w,
+                        height: dragBox.h,
+                        fill: '#eaf2fc',
+                        stroke: '#185abd',
+                        strokeWidth: 2,
+                      }),
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

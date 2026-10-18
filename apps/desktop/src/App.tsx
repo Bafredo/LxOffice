@@ -18,6 +18,8 @@ import ImageExtension from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { FontSize } from './extensions/FontSize';
 import { StyledUnderline } from './extensions/StyledUnderline';
+import { PageBreakExtension } from './extensions/PageBreakExtension';
+import { ShapeExtension, ShapeType } from './extensions/ShapeExtension';
 
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon/Ribbon';
@@ -46,10 +48,19 @@ export const App: React.FC = () => {
   const [commandBrowserOpen, setCommandBrowserOpen] = useState(false);
   const [commandTab, setCommandTab] = useState<RibbonTab>('home');
   const [commandSelection, setCommandSelection] = useState<SpecCommand | null>(null);
+  const [drawingShape, setDrawingShape] = useState<ShapeType | null>(null);
   const saveInProgress = useRef(false);
   const dirtyRef = useRef(false);
   const documentCounter = useRef(1);
   const statsDebounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (drawingShape) {
+      document.documentElement.setAttribute('data-drawing-shape', drawingShape);
+    } else {
+      document.documentElement.removeAttribute('data-drawing-shape');
+    }
+  }, [drawingShape]);
 
   const [metadata, setMetadata] = useState<DocumentMetadata>({
     title: 'Document1',
@@ -100,6 +111,8 @@ export const App: React.FC = () => {
           class: 'text-[#185abd] underline cursor-pointer',
         },
       }),
+      PageBreakExtension,
+      ShapeExtension,
     ],
     content: INITIAL_CONTENT,
     onUpdate: ({ editor: ed }) => {
@@ -304,6 +317,21 @@ export const App: React.FC = () => {
   const canUndo = editor?.can().undo() ?? false;
   const canRedo = editor?.can().redo() ?? false;
 
+  let currentPage = 1;
+  let pageBreakCount = 0;
+  if (editor) {
+    const from = editor.state.selection.from;
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'pageBreak') {
+        pageBreakCount++;
+        if (pos < from) {
+          currentPage++;
+        }
+      }
+    });
+  }
+  const displayPageCount = Math.max(metadata.pageCount, pageBreakCount + 1);
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#f3f2f1] font-fluent select-none">
       {/* 1. Word Title Bar & Quick Access Toolbar */}
@@ -339,6 +367,7 @@ export const App: React.FC = () => {
           setCommandTab(tab); setCommandSelection(item || null); setCommandBrowserOpen(true);
         }}
         onCommand={runCommand}
+        onStartDrawShape={(st) => setDrawingShape(st)}
       />}
 
       {/* 3. Horizontal Interactive Ruler */}
@@ -357,12 +386,14 @@ export const App: React.FC = () => {
         pageSetup={pageSetup}
         viewMode={viewMode}
         zoom={zoom}
+        drawingShape={drawingShape}
+        onFinishDrawShape={() => setDrawingShape(null)}
       />
 
       {/* 5. Bottom Status Bar */}
       <StatusBar
-        pageCount={metadata.pageCount}
-        currentPage={1}
+        pageCount={displayPageCount}
+        currentPage={currentPage}
         wordCount={metadata.wordCount}
         characterCount={metadata.characterCount}
         characterCountNoSpaces={metadata.characterCountNoSpaces}

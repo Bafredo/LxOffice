@@ -77,6 +77,10 @@ pub fn html_to_docx(html: &str, _title: &str) -> Result<Vec<u8>, String> {
         // Simple HTML block parser to OpenXML paragraphs
         let paragraphs = parse_html_to_paragraphs(html);
         for p in paragraphs {
+            if p.is_page_break {
+                doc_xml.push_str("    <w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n");
+                continue;
+            }
             doc_xml.push_str("    <w:p>\n");
             if p.is_heading > 0 {
                 doc_xml.push_str(&format!(
@@ -152,6 +156,11 @@ pub fn docx_to_html(bytes: &[u8]) -> Result<String, String> {
 
     for p_chunk in xml_content.split("<w:p") {
         if !p_chunk.contains("</w:p>") {
+            continue;
+        }
+
+        if p_chunk.contains("w:type=\"page\"") || p_chunk.contains("page-break") {
+            html.push_str("<div data-type=\"page-break\" class=\"page-break-node\"></div>\n");
             continue;
         }
 
@@ -235,6 +244,7 @@ struct DocxRun {
 
 struct DocxParagraph {
     is_heading: u8,
+    is_page_break: bool,
     runs: Vec<DocxRun>,
 }
 
@@ -245,6 +255,15 @@ fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
     for block in normalized.split("</p>") {
         let trimmed = block.trim();
         if trimmed.is_empty() {
+            continue;
+        }
+
+        if trimmed.contains("page-break") || trimmed.contains("pageBreak") {
+            paragraphs.push(DocxParagraph {
+                is_heading: 0,
+                is_page_break: true,
+                runs: Vec::new(),
+            });
             continue;
         }
 
@@ -271,6 +290,7 @@ fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
         if !raw_text.trim().is_empty() {
             paragraphs.push(DocxParagraph {
                 is_heading,
+                is_page_break: false,
                 runs: vec![DocxRun {
                     text: raw_text.trim().to_string(),
                     bold,
@@ -285,6 +305,7 @@ fn parse_html_to_paragraphs(html: &str) -> Vec<DocxParagraph> {
     if paragraphs.is_empty() {
         paragraphs.push(DocxParagraph {
             is_heading: 0,
+            is_page_break: false,
             runs: vec![DocxRun {
                 text: crate::engine::stats::strip_html_tags(html),
                 bold: false,
