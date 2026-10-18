@@ -3,6 +3,7 @@ import { EditorContent, Editor } from '@tiptap/react';
 import { PageSetup, ViewMode } from '../../types';
 import { pageDimensions } from '../../pageGeometry';
 import { ShapeType, renderShapeSvg } from '../../extensions/ShapeExtension';
+import { autoPageBreakPluginKey } from '../../extensions/AutoPageBreakPlugin';
 
 interface DocumentCanvasProps {
   editor: Editor | null;
@@ -123,7 +124,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
     onFinishDrawShape?.();
   };
 
-  // Count page breaks to enforce full multi-page minHeight (e.g. A4 remaining A4)
+  // Count manual and automatic page breaks to enforce full multi-page minHeight (e.g. A4 remaining A4)
   let pageBreakCount = 0;
   if (editor) {
     editor.state.doc.descendants((node) => {
@@ -132,7 +133,9 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
       }
     });
   }
-  const totalSheetsMinHeight = (pageBreakCount + 1) * baseHeight + pageBreakCount * 36;
+  const autoBreakCount = editor ? (autoPageBreakPluginKey.getState(editor.state)?.breakCount || 0) : 0;
+  const totalBreaks = pageBreakCount + autoBreakCount;
+  const totalSheetsMinHeight = (totalBreaks + 1) * baseHeight + totalBreaks * 36;
 
   return (
     <div

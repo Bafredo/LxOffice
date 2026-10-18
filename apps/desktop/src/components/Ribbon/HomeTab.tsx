@@ -669,7 +669,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
               {/* Decrease / Increase Indent */}
               <button
                 onClick={showInfo('decrease-indent', () => {
-                  if (inList) editor.chain().focus().liftListItem('listItem').run();
+                  if (inList) {
+                    editor.chain().focus().liftListItem('listItem').run();
+                  } else {
+                    editor.chain().focus().outdent().run();
+                  }
                 })}
                 title="Decrease Indent"
                 className="p-1 w-6 h-6 flex items-center justify-center hover:bg-[#edebe9] rounded"
@@ -679,7 +683,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
 
               <button
                 onClick={showInfo('increase-indent', () => {
-                  if (inList) editor.chain().focus().sinkListItem('listItem').run();
+                  if (inList) {
+                    editor.chain().focus().sinkListItem('listItem').run();
+                  } else {
+                    editor.chain().focus().indent().run();
+                  }
                 })}
                 title="Increase Indent"
                 className="p-1 w-6 h-6 flex items-center justify-center hover:bg-[#edebe9] rounded"

@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderShapeSvg, ShapeExtension } from '../apps/desktop/src/extensions/ShapeExtension.ts';
 import { PageBreakExtension } from '../apps/desktop/src/extensions/PageBreakExtension.ts';
+import { Indent } from '../apps/desktop/src/extensions/Indent.ts';
+import { AutoPageBreak, createAutoPageBreakElement } from '../apps/desktop/src/extensions/AutoPageBreakPlugin.ts';
+import { defaultAppSettings } from '../apps/desktop/src/settings.ts';
 import { invokePaginateDocument } from '../apps/desktop/src/commands/engineBridge.ts';
 
 test('renderShapeSvg generates proper vector SVG tags for all shape types', () => {
@@ -69,15 +72,17 @@ test('renderShapeSvg generates proper vector SVG tags for all shape types', () =
   assert.ok(lineSvg.includes('<line'));
 });
 
-test('ShapeExtension defines block group, atom, and attributes', () => {
+test('ShapeExtension defines inline group, atom, and attributes', () => {
   assert.equal(ShapeExtension.name, 'shape');
   assert.equal(ShapeExtension.type, 'node');
   assert.ok(ShapeExtension.config.atom);
-  assert.equal(ShapeExtension.config.group, 'block');
+  assert.ok(ShapeExtension.config.inline);
+  assert.equal(ShapeExtension.config.group, 'inline');
   assert.ok(ShapeExtension.config.draggable);
 
   // Validate parse rules
   const parseRules = ShapeExtension.config.parseHTML();
+  assert.ok(parseRules.some((rule) => rule.tag === 'span[data-type="shape"]'));
   assert.ok(parseRules.some((rule) => rule.tag === 'div[data-type="shape"]'));
 });
 
@@ -119,3 +124,48 @@ test('pageDimensions and defaultPageSetup enforce 1-to-1 1-inch margins and stan
   assert.equal(defaultSetup.margins.left, 96);
   assert.equal(defaultSetup.margins.right, 96);
 });
+
+test('Indent extension defines indentation on paragraphs/headings and commands', () => {
+  assert.equal(Indent.name, 'indent');
+  assert.equal(Indent.type, 'extension');
+
+  const options = Indent.config.addOptions();
+  assert.deepEqual(options.types, ['paragraph', 'heading']);
+  assert.equal(options.step, 36);
+  assert.equal(options.minLevel, 0);
+  assert.equal(options.maxLevel, 8);
+
+  const globalAttrs = Indent.config.addGlobalAttributes.call({ options });
+  assert.ok(Array.isArray(globalAttrs));
+  const indentAttr = globalAttrs[0].attributes.indent;
+  assert.equal(indentAttr.default, 0);
+  assert.deepEqual(indentAttr.renderHTML({ indent: 2 }), { style: 'margin-left: 72px' });
+  assert.deepEqual(indentAttr.renderHTML({ indent: 0 }), {});
+
+  const commands = Indent.config.addCommands.call({ options });
+  assert.ok(typeof commands.indent === 'function');
+  assert.ok(typeof commands.outdent === 'function');
+});
+
+test('AutoPageBreak extension registers ProseMirror plugin and renders sheet separation markup', () => {
+  assert.equal(AutoPageBreak.name, 'autoPageBreak');
+  assert.equal(AutoPageBreak.type, 'extension');
+
+  const plugins = AutoPageBreak.config.addProseMirrorPlugins();
+  assert.ok(Array.isArray(plugins));
+  assert.equal(plugins.length, 1);
+
+  // If DOM is available, test element creation
+  if (typeof document !== 'undefined') {
+    const el = createAutoPageBreakElement(96, 96);
+    assert.ok(el.classList.contains('page-break-node'));
+    assert.ok(el.classList.contains('auto-page-break'));
+    assert.equal(el.getAttribute('data-type'), 'page-break');
+  }
+});
+
+test('defaultAppSettings specifies 2 seconds autosave default and enabled state', () => {
+  assert.equal(defaultAppSettings.autoSaveEnabled, true);
+  assert.equal(defaultAppSettings.autoSaveIntervalSec, 2);
+});
+

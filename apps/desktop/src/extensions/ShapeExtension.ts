@@ -54,7 +54,8 @@ export const renderShapeSvg = (attrs: ShapeAttributes): string => {
 
 export const ShapeExtension = Node.create({
   name: 'shape',
-  group: 'block',
+  group: 'inline',
+  inline: true,
   selectable: true,
   draggable: true,
   atom: true,
@@ -115,6 +116,9 @@ export const ShapeExtension = Node.create({
   parseHTML() {
     return [
       {
+        tag: 'span[data-type="shape"]',
+      },
+      {
         tag: 'div[data-type="shape"]',
       },
       {
@@ -142,11 +146,11 @@ export const ShapeExtension = Node.create({
     };
 
     return [
-      'div',
+      'span',
       mergeAttributes(HTMLAttributes, {
         'data-type': 'shape',
-        class: 'word-shape-block my-2 inline-block relative',
-        style: `width: ${attrs.width}px; height: ${attrs.height}px;`,
+        class: 'word-shape-inline inline-block relative align-middle my-1 mx-1',
+        style: `width: ${attrs.width}px; height: ${attrs.height}px; display: inline-block; vertical-align: middle;`,
       }),
       [
         'svg',
@@ -164,10 +168,12 @@ export const ShapeExtension = Node.create({
 
   addNodeView() {
     return ({ node, HTMLAttributes, getPos, editor }) => {
-      const dom = document.createElement('div');
-      dom.className = 'word-shape-block my-2 inline-block relative select-none cursor-move group';
+      const dom = document.createElement('span');
+      dom.className = 'word-shape-inline inline-block relative align-middle my-1 mx-1 select-none cursor-move group';
       dom.setAttribute('data-type', 'shape');
       dom.setAttribute('contenteditable', 'false');
+      dom.style.display = 'inline-block';
+      dom.style.verticalAlign = 'middle';
 
       const currentAttrs: ShapeAttributes = {
         shapeType: (node.attrs.shapeType as ShapeType) || 'rectangle',
@@ -181,8 +187,11 @@ export const ShapeExtension = Node.create({
       dom.style.width = `${currentAttrs.width}px`;
       dom.style.height = `${currentAttrs.height}px`;
 
-      const svgContainer = document.createElement('div');
-      svgContainer.className = 'w-full h-full';
+      const svgContainer = document.createElement('span');
+      svgContainer.className = 'w-full h-full block';
+      svgContainer.style.display = 'block';
+      svgContainer.style.width = '100%';
+      svgContainer.style.height = '100%';
       svgContainer.innerHTML = `
         <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style="overflow: visible; display: block;">
           ${renderShapeSvg(currentAttrs)}

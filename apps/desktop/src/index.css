@@ -200,16 +200,19 @@ html[data-drawing-shape] .tiptap * {
 }
 
 /* Shape Node & Resize Handles */
-.word-shape-block {
+.word-shape-block,
+.word-shape-inline {
   display: inline-block;
   vertical-align: middle;
-  margin: 8px 4px;
+  margin: 4px 4px;
   position: relative;
   user-select: none;
 }
 
 .word-shape-block.is-selected,
-.word-shape-block.ProseMirror-selectednode {
+.word-shape-block.ProseMirror-selectednode,
+.word-shape-inline.is-selected,
+.word-shape-inline.ProseMirror-selectednode {
   outline: 1.5px solid #185abd;
   outline-offset: 2px;
 }
@@ -227,7 +230,10 @@ html[data-drawing-shape] .tiptap * {
 
 .word-shape-block:hover .shape-resize-handle,
 .word-shape-block.is-selected .shape-resize-handle,
-.word-shape-block.ProseMirror-selectednode .shape-resize-handle {
+.word-shape-block.ProseMirror-selectednode .shape-resize-handle,
+.word-shape-inline:hover .shape-resize-handle,
+.word-shape-inline.is-selected .shape-resize-handle,
+.word-shape-inline.ProseMirror-selectednode .shape-resize-handle {
   display: block;
 }
 

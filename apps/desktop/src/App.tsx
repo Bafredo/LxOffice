@@ -20,13 +20,15 @@ import { FontSize } from './extensions/FontSize';
 import { StyledUnderline } from './extensions/StyledUnderline';
 import { PageBreakExtension } from './extensions/PageBreakExtension';
 import { ShapeExtension, ShapeType } from './extensions/ShapeExtension';
+import { Indent } from './extensions/Indent';
+import { AutoPageBreak, autoPageBreakPluginKey } from './extensions/AutoPageBreakPlugin';
 
 import { TitleBar } from './components/TitleBar';
 import { Ribbon } from './components/Ribbon/Ribbon';
 import { HorizontalRuler } from './components/Ruler/HorizontalRuler';
 import { DocumentCanvas } from './components/Editor/DocumentCanvas';
 import { StatusBar } from './components/StatusBar/StatusBar';
-import { BackstageView } from './components/Backstage/BackstageView';
+import { BackstageView, AppSettings, defaultAppSettings } from './components/Backstage/BackstageView';
 import { PageSetup, ViewMode, DocumentMetadata, RibbonTab } from './types';
 import { CommandBrowser } from './components/Ribbon/SpecCommands';
 import { SpecCommand } from './specCatalog';
@@ -75,6 +77,26 @@ export const App: React.FC = () => {
 
   const [pageSetup, setPageSetup] = useState<PageSetup>(defaultPageSetup);
 
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    try {
+      const saved = localStorage.getItem('lxoffice_settings');
+      if (saved) {
+        return { ...defaultAppSettings, ...JSON.parse(saved) };
+      }
+    } catch {}
+    return defaultAppSettings;
+  });
+
+  const handleUpdateSettings = (newSettings: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const updated = { ...prev, ...newSettings };
+      try {
+        localStorage.setItem('lxoffice_settings', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
   // TipTap / ProseMirror instance
   const editor = useEditor({
     extensions: [
@@ -112,7 +134,9 @@ export const App: React.FC = () => {
         },
       }),
       PageBreakExtension,
+      AutoPageBreak,
       ShapeExtension,
+      Indent,
     ],
     content: INITIAL_CONTENT,
     onUpdate: ({ editor: ed }) => {
@@ -239,6 +263,47 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isBackstageOpen, editor, metadata, pageSetup]);
 
+  // Background AutoSave (2s by default, interval & toggle configurable in Options & About under File)
+  useEffect(() => {
+    if (!settings.autoSaveEnabled || settings.autoSaveIntervalSec <= 0) return;
+
+    const intervalMs = settings.autoSaveIntervalSec * 1000;
+    const timer = window.setInterval(async () => {
+      if (!dirtyRef.current || saveInProgress.current || !editor) return;
+
+      const content = editor.getHTML();
+      const docData = {
+        version: 1 as const,
+        title: metadata.title,
+        pageSetup,
+        content,
+        savedAt: new Date().toISOString(),
+      };
+
+      try {
+        localStorage.setItem('lxoffice_autosave_draft', JSON.stringify(docData));
+      } catch {}
+
+      if (metadata.filePath && isTauri()) {
+        saveInProgress.current = true;
+        try {
+          await saveDocumentFile(docData, metadata.filePath, false);
+          dirtyRef.current = false;
+          setMetadata((prev) => ({ ...prev, saved: true, lastModified: new Date() }));
+        } catch (e) {
+          console.warn('AutoSave background error:', e);
+        } finally {
+          saveInProgress.current = false;
+        }
+      } else {
+        dirtyRef.current = false;
+        setMetadata((prev) => ({ ...prev, saved: true }));
+      }
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [settings.autoSaveEnabled, settings.autoSaveIntervalSec, editor, metadata.filePath, metadata.title, pageSetup]);
+
   const handleSave = async (saveAs = false): Promise<boolean> => {
     if (!editor || saveInProgress.current) return false;
     saveInProgress.current = true;
@@ -319,6 +384,7 @@ export const App: React.FC = () => {
 
   let currentPage = 1;
   let pageBreakCount = 0;
+  let autoBreakCount = 0;
   if (editor) {
     const from = editor.state.selection.from;
     editor.state.doc.descendants((node, pos) => {
@@ -329,8 +395,17 @@ export const App: React.FC = () => {
         }
       }
     });
+    const autoBreakState = autoPageBreakPluginKey.getState(editor.state);
+    if (autoBreakState) {
+      autoBreakCount = autoBreakState.breakCount;
+      for (const p of autoBreakState.breakPositions) {
+        if (p < from) {
+          currentPage++;
+        }
+      }
+    }
   }
-  const displayPageCount = Math.max(metadata.pageCount, pageBreakCount + 1);
+  const displayPageCount = Math.max(metadata.pageCount, pageBreakCount + autoBreakCount + 1);
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#f3f2f1] font-fluent select-none">
@@ -409,6 +484,8 @@ export const App: React.FC = () => {
         isOpen={isBackstageOpen}
         onClose={() => setIsBackstageOpen(false)}
         metadata={metadata}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
         onNewDocument={handleNewDocument}
         onOpenDocument={handleOpenDocument}
         onSaveDocument={() => { void handleSave(); }}
