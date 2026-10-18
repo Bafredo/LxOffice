@@ -44,7 +44,7 @@ export const executeCommand = (id: CommandId, context: CommandContext): boolean 
     case 'strike': return editor.chain().focus().toggleStrike().run();
     case 'subscript': return editor.chain().focus().toggleSubscript().run();
     case 'superscript': return editor.chain().focus().toggleSuperscript().run();
-    case 'clear-formatting': return editor.chain().focus().unsetAllMarks().clearNodes().run();
+    case 'clear-formatting': return editor.chain().focus().unsetAllMarks().run();
     case 'align-left': return editor.chain().focus().setTextAlign('left').run();
     case 'align-center': return editor.chain().focus().setTextAlign('center').run();
     case 'align-right': return editor.chain().focus().setTextAlign('right').run();

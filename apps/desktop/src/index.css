@@ -146,6 +146,7 @@
 }
 .app-ribbon .ribbon-panel > div { flex-grow: 0; }
 .ribbon-style-more { display: none; }
+.ribbon-style-narrow-menu { display: none; }
 html[data-format-painter="active"] .tiptap { cursor: copy; }
 
 @container (max-width: 1550px) {
@@ -168,9 +169,13 @@ html[data-format-painter="active"] .tiptap { cursor: copy; }
 @container (max-width: 900px) {
   .ribbon-panel > div { zoom: 0.88; }
   .ribbon-home-panel > div { zoom: 0.82; }
+  .ribbon-home-panel select { width: 100px; }
+  .ribbon-home-panel .ribbon-style-narrow-extra { display: none; }
   .ribbon-spec-group { flex: 0 0 113px; min-width: 113px; }
   .ribbon-spec-panel > button:last-child { margin-left: 4px; padding: 4px 6px; font-size: 10px; }
 }
+
+@media (max-width: 900px) { .ribbon-style-narrow-menu { display: block; } }
 
 @media print {
   @page { margin: 0; }

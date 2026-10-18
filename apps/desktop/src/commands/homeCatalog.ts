@@ -19,6 +19,7 @@ const commands = [
   ['font-size', 'Font Size', 'Font', 'Set the point size of selected text or future typing.', 'editable'],
   ['grow-font', 'Grow Font', 'Font', 'Increase the font size to the next supported step.', 'editable'],
   ['shrink-font', 'Shrink Font', 'Font', 'Decrease the font size to the previous supported step.', 'editable'],
+  ['change-case', 'Change Case', 'Font', 'Convert selected text to sentence, lower, upper, title, or toggled case.', 'selection'],
   ['clear-formatting', 'Clear All Formatting', 'Font', 'Remove direct formatting from the selection.', 'editable'],
   ['bold', 'Bold', 'Font', 'Make selected text bold or set bold for future typing.', 'editable'],
   ['italic', 'Italic', 'Font', 'Italicize selected text or future typing.', 'editable'],

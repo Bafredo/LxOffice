@@ -35,6 +35,7 @@ import { HomeCommandId, homeCommandById, homeUnavailableReason } from '../../com
 import { copyEditorSelection, pasteEditor } from '../../commands/clipboard';
 import { ClipboardPane } from './ClipboardPane';
 import { startFormatPainter } from '../../commands/formatPainter';
+import { changeSelectedCase, CaseMode } from '../../commands/changeCase';
 
 const paletteColors = ['#000000', '#404040', '#737373', '#a6a6a6', '#ffffff', '#c00000', '#e46c0a', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0'];
 
@@ -51,6 +52,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const [colorMenu, setColorMenu] = useState<'text' | 'highlight' | null>(null);
   const [stylesMenuOpen, setStylesMenuOpen] = useState(false);
   const [pasteMenuOpen, setPasteMenuOpen] = useState(false);
+  const [caseMenuOpen, setCaseMenuOpen] = useState(false);
   const [clipboardPaneOpen, setClipboardPaneOpen] = useState(false);
   const [painterActive, setPainterActive] = useState(false);
   const stopPainter = useRef<(() => void) | null>(null);
@@ -59,6 +61,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
   const highlightTrigger = useRef<HTMLButtonElement>(null);
   const stylesTrigger = useRef<HTMLButtonElement>(null);
   const pasteTrigger = useRef<HTMLButtonElement>(null);
+  const caseTrigger = useRef<HTMLButtonElement>(null);
 
   const inspect = (id: HomeCommandId, action?: (repeat?: boolean) => unknown, trigger: HTMLElement | null = null) => {
     setPendingCommand({ id, action, trigger });
@@ -232,6 +235,11 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
               <span>A</span>
               <span className="text-[9px] text-[#185abd] font-bold">v</span>
             </button>
+
+            <button ref={caseTrigger} onClick={() => setCaseMenuOpen(!caseMenuOpen)} title="Change Case" aria-label="Change Case" className="flex items-center rounded px-1 py-0.5 text-xs hover:bg-[#edebe9]">Aa<ChevronDown className="ml-0.5 h-2.5 w-2.5" /></button>
+            <AnchoredPopover anchor={caseTrigger.current} open={caseMenuOpen} onClose={() => setCaseMenuOpen(false)} className="w-44 p-1">
+              {([['sentence', 'Sentence case'], ['lower', 'lowercase'], ['upper', 'UPPERCASE'], ['capitalize', 'Capitalize Each Word'], ['toggle', 'tOGGLE cASE']] as const).map(([mode, label]) => <button key={mode} onClick={() => { setCaseMenuOpen(false); inspect('change-case', () => changeSelectedCase(editor, mode as CaseMode, navigator.language), caseTrigger.current); }} className="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">{label}</button>)}
+            </AnchoredPopover>
 
             {/* Change Case / Clear Formatting */}
             <button
@@ -489,7 +497,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
           {/* Heading 2 */}
           <button
             onClick={showInfo('style-heading-2', () => applyHeading(2))}
-            className={`h-[62px] w-[62px] bg-white border rounded flex flex-col items-center justify-center p-1 transition-all ${
+            className={`ribbon-style-narrow-extra h-[62px] w-[62px] bg-white border rounded flex flex-col items-center justify-center p-1 transition-all ${
               editor.isActive('heading', { level: 2 }) ? 'border-[#185abd] bg-blue-50/40 ring-1 ring-[#185abd]' : 'border-slate-300 hover:border-slate-400'
             }`}
           >
@@ -516,6 +524,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({ editor, onCommand }) => {
           </button>
           <button ref={stylesTrigger} onClick={() => setStylesMenuOpen(!stylesMenuOpen)} title="More styles" aria-label="More styles" className="ribbon-style-more hidden h-[62px] w-6 items-center justify-center rounded border border-slate-300 bg-white hover:bg-[#edebe9]"><ChevronDown className="w-4 h-4" /></button>
           <AnchoredPopover anchor={stylesTrigger.current} open={stylesMenuOpen} onClose={() => setStylesMenuOpen(false)} className="w-40 p-1">
+            <button onClick={() => { setStylesMenuOpen(false); inspect('style-heading-2', () => applyHeading(2), stylesTrigger.current); }} className="ribbon-style-narrow-menu hidden w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">Heading 2</button>
             <button onClick={() => { setStylesMenuOpen(false); inspect('style-title', undefined, stylesTrigger.current); }} className="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">Title</button>
             <button onClick={() => { setStylesMenuOpen(false); inspect('style-subtitle', undefined, stylesTrigger.current); }} className="block w-full rounded px-2 py-1.5 text-left text-xs hover:bg-[#eaf2fc]">Subtitle</button>
           </AnchoredPopover>
